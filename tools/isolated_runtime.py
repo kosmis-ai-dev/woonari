@@ -358,9 +358,17 @@ def serve_api(args: list[str]) -> int:
     from app.main import create_app
 
     if PYTHON_ENV_FILE.exists() or PYTHON_ENV_FILE.is_symlink():
-        # create_app owns all DB, social and AI dependencies from Python settings.
-        # No legacy secret files, AWS CLI profile or ambient app keys are consulted.
-        application = create_app()
+        # Python owns all settings. Only the shared quota opts into the verified
+        # project CLI; the Bedrock bearer connection keeps its separate account.
+        from app.config import get_settings
+
+        settings = get_settings()
+        if settings.ai_quota_backend == "dynamodb":
+            from isolated_quota import make_shared_ai_quota
+
+            application = create_app(settings, ai_quota=make_shared_ai_quota(settings))
+        else:
+            application = create_app(settings)
         return run_api(application, options.instance, uvicorn)
 
     from app.auth_settings import load_local_auth_settings

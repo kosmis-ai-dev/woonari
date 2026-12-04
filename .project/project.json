@@ -1,7 +1,7 @@
 {
   "name": "Woonari · un API",
   "summary": "상용 원본 계산을 Python으로 전환하고 검증된 판정 근거를 AI로 문장화하는 독립 un API",
-  "stack": "Python 3.11+ / FastAPI / MySQL tb_manse / SQLite snapshot / Bedrock Claude / front Vite / S3 / CloudFront / Route53 / ACM",
+  "stack": "Python3.11+ / FastAPI / Lambda Python3.13 / MySQL tb_manse / Bedrock Claude / DynamoDB shared quota / Vite / S3 / CloudFront / Route53 / ACM",
   "commands": {
     "test": "cd python_api && .venv/bin/python -m pytest",
     "testOne": "cd python_api && .venv/bin/python -m pytest",
@@ -35,7 +35,7 @@
       "goal": "Woonari 전용 런타임·보드·GitHub·신규 AWS 계정 분리"
     }
   ],
-  "updatedAt": "2026-12-04",
+  "updatedAt": "2026-12-05",
   "history": [
     {
       "date": "2026-11-02",
@@ -382,6 +382,12 @@
       "by": "ai",
       "change": "CR-027",
       "text": "T-047 완료: woonari.com/www HTTPS 공개와 S3 비공개 보호,325검증,브라우저 확인 완료. API는 미연결이다."
+    },
+    {
+      "date": "2026-12-05",
+      "by": "ai",
+      "change": "CR-028",
+      "text": "CR-028 기획반영: Lambda API·공유한도·프론트운세연동을추가."
     }
   ]
 }

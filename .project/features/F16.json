@@ -1,0 +1,48 @@
+{
+  "id": "F16",
+  "name": "프론트 운세 입력·결과",
+  "summary": "17종 운세의 사주 입력과 api.woonari.com 호출·결과표시를 제공한다.",
+  "dependsOn": [
+    "F13",
+    "F15"
+  ],
+  "tasks": [
+    "T-049"
+  ],
+  "spec": "## 입력·결과\n기존17개 서비스 버튼에서 접근 가능한 dialog를 열고 생년월일·출생시각·성별·양력/음력·윤달을 입력한다. 연간은 조회연도, 일반 서비스는 조회일, 서로를 성장시키는 비결은 상대 사주를 받는다. 탄생석은 양력만 허용한다.\n## 호출\nhttps://api.woonari.com의 기존 /v1/fortunes/*·/v1/un/* 경로를 호출한다. 정확한 JSON UTF-8 SHA256을 x-amz-content-sha256에 보내고 credentials를 생략한다. timeout150초·자동 재시도 없음·닫기 취소를 제공한다. 개인정보·토큰을 기기 저장소나 로그에 남기지 않는다.\n## 화면\nAI 해석과 계산 결과를 안전한 텍스트 DOM으로 렌더링한다. 계산만 확인은 include_ai=false로 호출하며 값0도 보존한다. 로딩·422입력오류·429일일한도·네트워크/서버오류를 한국어로 안내한다. Escape닫기·원래버튼포커스복원·좁은화면을 지원한다.\n\n## 실제 공개 검증\nwoonari.com에서17개 버튼·연간2027 입력을 확인하고 실제AI 요청1회 후 요약·7항목·3조언·사주/계산 상세를 표시했다. 좁은화면320px 입력·포커스/닫기 검증과 Node18검사·Vite빌드를 통과했다.\n",
+  "status": "done",
+  "code": [
+    "front/public/js/fortune-api.js",
+    "front/public/js/fortune-form.js",
+    "front/public/js/fortune-result.js",
+    "front/public/js/services.js",
+    "front/public/js/main.js",
+    "front/public/css/style.css",
+    "tools/test_frontend_client.mjs"
+  ],
+  "changes": [
+    "CR-028"
+  ],
+  "createdAt": "2026-12-05",
+  "updatedAt": "2026-12-05",
+  "history": [
+    {
+      "date": "2026-12-05",
+      "by": "ai",
+      "change": "CR-028",
+      "text": "사용자승인에따라신규기능추가."
+    },
+    {
+      "date": "2026-12-05",
+      "by": "ai",
+      "change": "CR-028",
+      "text": "구현된 배포·공유 원장·17종 입력/결과 계약을 현재 명세에 반영. 실제 공개 검증 진행 중."
+    },
+    {
+      "date": "2026-12-05",
+      "by": "ai",
+      "change": "CR-028",
+      "text": "CR-028 완료: 실제 API·공유한도·HTTPS·프론트2027년AI 표시 검증. 다른 미완료 원본 자료 작업의 상태는 유지."
+    }
+  ]
+}

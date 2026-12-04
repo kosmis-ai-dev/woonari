@@ -168,3 +168,6 @@ OAuth2 인증코드 방식의3사 로그인을 추가한다. 전용DB 신규회�
 
 ## CR-027 프론트 실제 공개
 2026-12-04 · 사용자 승인: S3 버킷에 front/dist만 배포하고 CloudFront·ACM·기존Route53으로 woonari.com과www를 HTTPS 연결한다. S3는 조직정책에 허용된시드니, 인증서는CloudFront전용us-east-1을 사용한다. API·DB·AI는 연결하지 않고 별도기존계정경계를 유지한다. 실행상태는.local/woonari/deploy에 보존한다.
+
+## CR-028 Lambda API와 실제 운세 화면
+2026-12-05 · 사용자승인: Lambda로기존운세API를api.woonari.com에배포하고프론트17종에사주입력과실제결과를연결한다. 로컬기능을유지하며MySQL·AI계정·100일일한도·비밀설정경계를보존한다. 소셜키는추후설정이며이번연동에서는명시비활성화한다.

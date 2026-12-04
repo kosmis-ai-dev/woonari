@@ -1,0 +1,60 @@
+{
+  "id": "T-048",
+  "title": "Lambda 운세 API·공유 AI 한도·HTTPS 도메인 배포",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F03",
+    "F04",
+    "F05",
+    "F06",
+    "F07",
+    "F10",
+    "F12",
+    "F15"
+  ],
+  "dependsOn": [
+    "T-047"
+  ],
+  "changes": [
+    "CR-028"
+  ],
+  "description": "로컬에서 제공하는 기존 운세를 Lambda와 api.woonari.com HTTPS에 배포한다. 전용 MySQL·별도 AI 계정과 공유 일일 한도를 유지하며 배포·검증 도구를 제공한다.",
+  "acceptance": [
+    "기존67종 카탈로그와 사주/운세 응답 계약 유지; 로컬95개, 인증을 비활성화한 클라우드81개 OpenAPI 경로 제공",
+    "만세력/복원자료는기존woonariDB연결을유지하고AI계정과DB계정경계를보존",
+    "하루100회한도는분산원자저장소로공유하고기존SQLite사용량을삭제/초기화하지않음",
+    "Python환경설정비밀값은Git/빌드원본/공개S3/명령인자/출력에포함하지않고Lambda에안전하게공급",
+    "api.woonari.com HTTPS·CORS·실제AI본문1건과대표운세계산을검증",
+    "키가없는소셜로그인은명시비활성화하고기능연결완료로표시하지않음",
+    "전용AWS계정/역할/리소스만사용하고소스·보드·운영문서를main에반영"
+  ],
+  "tests": [
+    "Lambda이벤트/ASGI호환테스트",
+    "DynamoDB공유한도원자성·기존원장floor검증",
+    "기존Python회귀",
+    "실제HTTPS/API/AI본문검증"
+  ],
+  "createdAt": "2026-12-05",
+  "updatedAt": "2026-12-05",
+  "history": [
+    {
+      "date": "2026-12-05",
+      "by": "ai",
+      "change": "CR-028",
+      "text": "착수: 전용계정·기존Lambda/DB네트워크/운세입력계약을확인한다."
+    },
+    {
+      "date": "2026-12-05",
+      "by": "ai",
+      "change": "CR-028",
+      "text": "사용자가 명시한 DB3306·전용 endpoint443·Bedrock2 interface/DynamoDB gateway·최소 실행 역할 범위를 승인. 실제 이관 후3일치 기록 보존, Lambda/MySQL상태200·2027년AI본문2192자7항목 생성 확인. 공개 HTTPS·프론트 검증 진행 중."
+    },
+    {
+      "date": "2026-12-05",
+      "by": "ai",
+      "change": "CR-028",
+      "text": "완료: Lambda Python3.13·MySQL·Bedrock·공유DDB·CloudFront/API HTTPS 배포. API24개 실검증(17종 계산200·CORS·사용량·원본403), Swagger81경로·SHA256요청 확인. 2027 AI본문2192자7항목 생성 성공. Python1670회귀·관련 도구/보안 테스트 통과. 전용main 게시 반영."
+    }
+  ]
+}

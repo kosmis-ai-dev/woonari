@@ -46,11 +46,11 @@ node .project/_tools/project-dashboard.mjs check
 
 ## DB·AI·Git
 
-공식 실행은 전용 시크릿을 통해 MySQL `woonari` DB를 조회합니다. 테스트는 동일한 73,414행의 SQLite 스냅샷을 사용합니다. `.local/woonari`의 DB/AWS/AI/Git 설정은 비공개이며 배포하지 않습니다.
+공식 실행은 `python_api/.env`의 Python Settings에서 MySQL `woonari` DB 접속정보를 읽고 TLS로 조회합니다. Lambda는 같은 항목을 비공개 환경변수로 받습니다. 테스트는 동일한 73,414행의 SQLite 스냅샷을 사용합니다. `.local/woonari`의 관리 계정·이전 설정과 `python_api/.env`는 비공개이며 Git·프론트에 배포하지 않습니다.
 
-Bedrock Claude는 명시한 IAM 또는 사용자 승인 AI 전용 계정의 장기 키 모드를 사용합니다. 장기 키는 `.local/woonari/ai/bedrock.env`에만 두며, `api.env`의 `BEDROCK_AUTH_MODE=api_key`와 `BEDROCK_ACCOUNT_ID`로 발급 계정을 고정합니다. DB·CLI 계정은 유지합니다. 모델 전송 시도는 한국시간 하루 최대100회, 재시작·동시 요청에도 합계를 유지하며 전송 후 실패도 차감합니다. `GET /v1/ai-usage`는 잔여 횟수를 제공하고 초과 시429입니다. 계산·원본자료 미완성·입력 오류·전송 전 키 검증 실패는 차감하지 않습니다. 사용량DB를 삭제해 초기화하지 마세요. `/health`는 설정 존재, 실제 생성은 POST 결과로 확인합니다.
+Bedrock Claude는 승인된 AI 전용 계정의 장기 키 모드를 사용합니다. 키와 `BEDROCK_AUTH_MODE=api_key`·`BEDROCK_ACCOUNT_ID`는 Python Settings에서 읽으며 DB·CLI 계정은 유지합니다. 로컬과 Lambda는 같은 DynamoDB 호출 기록으로 한국시간 하루 최대100회를 공유합니다. 기존 SQLite 기록은 최소 사용 횟수로 보존·이전하고 한도를 초기화하지 않습니다. 전송 후 실패도 차감하며 기록 확인 실패 시 AI 호출을 중단합니다. `GET /v1/ai-usage`는 잔여 횟수를 제공하고 초과 시429입니다. 계산·원본자료 미완성·입력 오류·전송 전 키 검증 실패는 차감하지 않습니다. `/health`는 설정 존재, 실제 생성은 POST 결과로 확인합니다. [Python 설정](python-runtime-config.md)과 [Lambda 배포](lambda-deployment.md)를 따릅니다.
 
-Git 작업 사본은 `.publish/woonari`입니다. CR-026부터 Python API와 검토된 `front/` 소스·마스코트·로고를 함께 게시합니다. 프론트는 API 미연결 정적 화면입니다. 게시 경로는 현재 프론트 파일의 명시적 목록으로 제한하며 새 경로는 검토 후 추가합니다. `front/node_modules/`, `front/dist/`, 환경설정·키·기존 ASP·과거 사이트 자산은 제외합니다. 다음 명령은 검증된 사본을 동기화하며 `.git` 이력은 보존합니다.
+Git 작업 사본은 `.publish/woonari`입니다. CR-026부터 Python API와 검토된 `front/` 소스·마스코트·로고를 함께 게시하며, CR-028부터 선별17종의 입력·결과 화면이 `https://api.woonari.com`을 호출합니다. 게시 경로는 현재 프론트 파일의 명시적 목록으로 제한하며 새 경로는 검토 후 추가합니다. `front/node_modules/`, `front/dist/`, 환경설정·키·기존 ASP·과거 사이트 자산은 제외합니다. 다음 명령은 검증된 사본을 동기화하며 `.git` 이력은 보존합니다.
 
 ```sh
 python3 tools/prepare_github.py

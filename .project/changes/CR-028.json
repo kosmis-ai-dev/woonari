@@ -1,0 +1,53 @@
+{
+  "id": "CR-028",
+  "title": "Lambda 운세 API·api.woonari.com·프론트 운세 연동",
+  "request": "API 서버는 람다를 활용하고 api.woonari.com을 써라 로컬에서 사용가능한 운세 붙히고 api 거동 시키고 배포까지 완료해라\n추가 확인 답변: 프론트 운세 화면도 연결",
+  "summary": "기존 Python 운세 API를 Lambda와 api.woonari.com에 실제 배포한다. DB·AI 설정을 안전하게 공급하고 분산 환경에서도 기존 일일 AI 한도를 유지한다. 프론트17종에 생년월일 입력과 실제 결과를 연결해 배포한다.",
+  "status": "done",
+  "impact": {
+    "features": [
+      "F03",
+      "F04",
+      "F05",
+      "F06",
+      "F07",
+      "F10",
+      "F12",
+      "F15",
+      "F13",
+      "F14",
+      "F16"
+    ],
+    "verifyFeatures": [],
+    "tasksAdded": [
+      "T-048",
+      "T-049"
+    ],
+    "tasksReworked": [],
+    "tasksUpdated": [],
+    "tasksVerify": [],
+    "planChanged": true
+  },
+  "createdAt": "2026-12-05",
+  "updatedAt": "2026-12-05",
+  "history": [
+    {
+      "date": "2026-12-05",
+      "by": "ai",
+      "change": "CR-028",
+      "text": "사용자가 Lambda/API 도메인 배포를 명시 승인하고 추가 질문에서 프론트 운세 입력·결과 연동도 선택했다. 기존 API 미연결 지시는 이 요청 범위에서 변경된다."
+    },
+    {
+      "date": "2026-12-05",
+      "by": "ai",
+      "change": "CR-028",
+      "text": "자동 승인 검토 거부 후 사용자에게 정확한 네트워크·DB접근·실행 역할·endpoint 시간요금 범위를 설명했고 사용자가 명시한 범위로 진행 승인했다."
+    },
+    {
+      "date": "2026-12-05",
+      "by": "ai",
+      "change": "CR-028",
+      "text": "Lambda/API HTTPS·공유한도·17종 프론트 실제 배포와 공개 브라우저 AI 결과 확인 완료. 기존 원장 보존, 소셜로그인은 키 미설정으로 공개 비활성. 구현·명세·검증을 전용main에 반영."
+    }
+  ]
+}

@@ -97,12 +97,21 @@ class Settings(BaseSettings):
     bedrock_account_id: str = Field(default="", pattern=r"^(?:[0-9]{12})?$")
     bedrock_max_tokens: int = Field(default=8192, ge=256, le=16384)
     ai_daily_call_limit: int = Field(default=100, ge=1, le=100)
+    ai_quota_backend: Literal["sqlite", "dynamodb"] = "sqlite"
+    ai_quota_table: str = ""
+    ai_quota_region: str = ""
+    ai_quota_ledger_id: str = ""
     openai_api_key: SecretStr | None = None
     openai_model: str = ""
     ai_timeout_seconds: float = Field(default=45, gt=0, le=180)
     ai_max_concurrency: int = Field(default=4, ge=1, le=32)
     api_key: SecretStr | None = None
     woonari_env: Literal["development", "production", "test"] = "development"
+    woonari_auth_enabled: bool = True
+    woonari_aws_account_id: str = Field(default="", pattern=r"^(?:[0-9]{12})?$")
+    woonari_lambda_function_name: str = Field(default="woonari-api", pattern=r"^woonari-[A-Za-z0-9_-]{1,56}$")
+    woonari_request_payload_hash: bool = False
+    woonari_cors_origins: tuple[str, ...] = ()
     woonari_state_dir: Path | None = None
     woonari_db_backend: Literal["sqlite", "mysql"] = "sqlite"
     woonari_db_host: str = ""
@@ -118,6 +127,17 @@ class Settings(BaseSettings):
     google_client_secret: SecretStr = Field(default_factory=lambda: SecretStr(""))
     naver_client_id: SecretStr = Field(default_factory=lambda: SecretStr(""))
     naver_client_secret: SecretStr = Field(default_factory=lambda: SecretStr(""))
+
+    @field_validator("woonari_cors_origins")
+    @classmethod
+    def dedicated_cors_origins(cls, value):
+        allowed = {
+            "https://woonari.com", "https://www.woonari.com",
+            "http://127.0.0.1:5178", "http://localhost:5178",
+        }
+        if len(value) != len(set(value)) or any(origin not in allowed for origin in value):
+            raise ValueError("Woonari 전용 프론트 주소만 CORS에 지정할 수 있습니다.")
+        return value
 
     @field_validator("woonari_state_dir", "woonari_db_ca_file", mode="before")
     @classmethod

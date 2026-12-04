@@ -1,7 +1,9 @@
-# 프론트 정적 배포 · CR-027 / T-047
+# 프론트 정적 배포 · CR-027·CR-028 / T-047·T-049
 
 `front/`의 화면을 S3와 CloudFront로 배포하는 운영 절차입니다. 배포 대상은
-`front/dist/`의 정적 파일이며 Python API·DB·Bedrock·소셜 로그인은 연결하지 않습니다.
+`front/dist/`의 정적 파일입니다. CR-028부터 17종 un 입력·결과 화면이
+`https://api.woonari.com`을 호출합니다. DB·Bedrock 연결은 API 서버가 담당하고 프론트에는
+접속 키를 넣지 않습니다. 소셜 로그인은 이번 공개 배포에서 제공하지 않습니다.
 실제 리소스 상태와 배포 완료 여부는 전용 명령으로 확인합니다.
 
 ## 구성
@@ -13,6 +15,11 @@
 | 인증서 | ACM `us-east-1`, `woonari.com`과 `www.woonari.com` 포함 |
 | DNS | 기존 public hosted zone의 apex·www A/AAAA alias를 CloudFront에 연결 |
 | 배포 기록 | `.local/woonari/deploy/frontend.json`, Git 제외 |
+
+API는 별도의 Lambda·CloudFront 구성입니다. [Lambda API 배포 안내](lambda-deployment.md)를
+따릅니다. 프론트는 전송할 JSON의 SHA-256 해시를 `x-amz-content-sha256`에 넣으며,
+API는 정확한 woonari·www 및 전용 로컬 5178 origin만 CORS로 허용합니다.
+`npm run build`는 API 호출·AI 생성 없이 정적 파일만 만듭니다.
 
 이 배포는 CloudFormation 스택 없이 프로젝트 전용 AWS CLI로 관리합니다.
 AWS 명령은 `./woonari aws ...`를 사용하며 지정 계정 확인을 통과해야 합니다.

@@ -23,7 +23,8 @@ Python 3.11 이상과 프로젝트 보드용 Node가 필요합니다. 준비된 
 
 ## 프론트
 
-[front/](front/README.md)는 API를 호출하지 않는 정적 메인 페이지입니다. `front/`에서
+[front/](front/README.md)는 17종 un의 생년월일 입력·AI 풀이·계산 결과 화면을 제공합니다.
+`https://api.woonari.com`을 호출하며 입력한 정보를 기기에 별도로 저장하지 않습니다. `front/`에서
 `npm ci` 후 `npm run dev`로 실행하고, `npm run build`의 `dist/` 결과를 배포합니다.
 마스코트는 `front/public/images/mascot.png`에서 빌드 자산으로 가져와 배포 파일에도 포함합니다.
 
@@ -31,6 +32,10 @@ Python 3.11 이상과 프로젝트 보드용 Node가 필요합니다. 준비된 
 `./woonari front status`로 확인합니다. [프론트 배포 안내](docs/frontend-deployment.md)를 따릅니다.
 
 공개 프론트: [woonari.com](https://woonari.com), [www.woonari.com](https://www.woonari.com).
+
+공개 API는 Lambda와 CloudFront로 배포합니다. 배포·상태 명령은 [Lambda 배포 안내](docs/lambda-deployment.md)를
+따릅니다. 운세 API는 로그인 없이 제공하고 현재 클라우드 배포에서는 소셜 로그인·회원 API를
+비활성화합니다. 프론트와 Swagger는 본문 해시를 전송하며 브라우저에 비밀 키를 넣지 않습니다.
 
 ## 운세 결과 보기
 
@@ -42,7 +47,7 @@ Swagger 최상단 **서비스 운세 · AI 본문 제공**에 선별17종의 대
 
 연간 un은 **2027년 포함1900~2050년**을 지원하며 개인 사주와 대상 연도를 바탕으로 본문을 작성합니다. 별점·점수·부적은 제공하지 않습니다.
 
-AI는 사용자가 지정한 전용 Bedrock 계정을 사용하며 DB 계정과 분리합니다. API 설정·키는 비공개 `python_api/.env`에서 읽고, 로컬 관리용 계정·로그·사용량은 `.local/woonari/`에 보존합니다. 모델 전송은 **한국시간 하루 최대100회**이고 전송 후 오류도 차감합니다. `GET /v1/ai-usage`에서 잔여 사용량을 확인할 수 있으며 계산 요청은 차감하지 않습니다.
+AI는 사용자가 지정한 전용 Bedrock 계정을 사용하며 DB 계정과 분리합니다. API 설정·키는 비공개 `python_api/.env`에서 읽고, Lambda에는 비공개 환경변수로 전달합니다. 로컬 관리용 계정·로그·이전 사용량은 `.local/woonari/`에 보존합니다. 로컬과 Lambda는 DynamoDB의 같은 호출 기록을 공유하며 모델 전송은 합산 **한국시간 하루 최대100회**입니다. 전송 후 오류도 차감합니다. `GET /v1/ai-usage`에서 잔여 사용량을 확인할 수 있으며 계산 요청은 차감하지 않습니다.
 
 ## 개발 구성과 검증
 
@@ -58,6 +63,7 @@ AI는 사용자가 지정한 전용 Bedrock 계정을 사용하며 DB 계정과 
 python_api/.venv/bin/python -m pytest -q python_api/tests tools
 python_api/.venv/bin/ruff check python_api/app python_api/tests python_api/tools tools
 node .project/_tools/project-dashboard.mjs check
+node --test tools/test_frontend_client.mjs
 python3 tools/prepare_github.py
 python3 tools/prepare_github.py --verify
 ```
@@ -65,6 +71,9 @@ python3 tools/prepare_github.py --verify
 배포 사본은 `.publish/woonari`이며 `python_api/.env`, `.local`의 인증·키·로그·개인 입력·사용량 기록과 가상환경·빌드 결과는 제외합니다. 배포 환경의 비공개 설정은 별도로 준비합니다. Git은 `./woonari git ...`, AWS 관리 명령은 `./woonari aws ...`로 실행하며 다른 프로젝트의 인증이나 기본 계정을 사용하지 않습니다.
 
 ## 소셜 로그인
+
+다음은 `WOONARI_AUTH_ENABLED=true`인 로컬·회원 서비스용 안내입니다. 현재 공개 Lambda 배포는
+`false`로 설정하여 이 경로와 Swagger 그룹을 제공하지 않습니다. 실제 로그인은 키 설정 후 별도로 검증합니다.
 
 카카오·구글·네이버 로그인 API를 Swagger의 **소셜 로그인 · 카카오·구글·네이버** 그룹에서 확인합니다. 로그인 시작·콜백·신규회원 생성·Bearer 토큰·내정보·갱신·로그아웃을 제공합니다. 기존 환경은 `./woonari config migrate-api`, 새 환경은 `./woonari auth init`으로 Python 설정을 준비하고 `./woonari auth status`로 설정 여부를 확인합니다. 신규 인증 표 생성은 관리 명령 `./woonari db init-auth`를 사용합니다. 실제 제공자 로그인은 아직 검증하지 않았으며 앱 키 설정 후 확인합니다. [설정과 호출 가이드](docs/social-login.md)
 

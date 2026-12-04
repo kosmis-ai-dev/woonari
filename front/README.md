@@ -1,6 +1,24 @@
 # 운아리 · woonari front
 
-API 미연결 메인 랜딩 (CR-024 / F13).
+운세 입력·풀이 화면을 제공하는 프론트 (CR-028 / T-049).
+
+## 운세 요청
+
+17개 서비스 버튼에서 생년월일·태어난 시각·성별·양력/음력·윤달과 조회 날짜를
+입력합니다. 연간 un은 조회 연도를, 서로를 성장시키는 비결은 상대방 정보도 받습니다.
+탄생석은 양력 생일만 사용합니다. 성별과 출생 시각을 임의로 추정하지 않습니다.
+
+`un 풀이 보기`는 실제 본문 생성, `계산만 확인`은 본문 없이 계산 결과를 요청합니다.
+API 주소는 공개 HTTPS `https://api.woonari.com`이며 브라우저에 API 키·로그인 토큰을
+넣지 않습니다. 요청 본문의 SHA-256 헤더는 Lambda 원본 서명을 위한 공개 무결성
+값입니다. 같은 UTF-8 JSON 문자열을 해시하고 전송하며 자동 재시도하지 않습니다.
+
+공개 API의 배포·CORS·공유 호출 한도는 [Lambda 배포 안내](../docs/lambda-deployment.md)를
+따릅니다. 요청 제한시간은150초이며 서버와 로컬이 합산한 하루 AI 한도를 표시합니다.
+
+입력은 메모리의 현재 폼에서만 사용하고 브라우저 저장소에 기록하지 않습니다.
+화면을 닫으면 입력과 결과를 비웁니다. 결과 본문·제목·계산값은 HTML로 실행하지 않고
+텍스트로 표시합니다. 오류와 하루 호출 한도 안내는 입력 화면에서 확인할 수 있습니다.
 
 ## 구조
 
@@ -8,7 +26,7 @@ API 미연결 메인 랜딩 (CR-024 / F13).
 public/
   index.html
   css/style.css
-  js/          # main · brand · services
+  js/          # main · brand · services · fortune-api · fortune-form · fortune-result
   images/      # 마스코트 · 로고
 ```
 
@@ -24,6 +42,9 @@ npm run dev
 - Network: http://&lt;사설IP&gt;:5178/
 
 `strictPort: true` — 5178이 비어 있지 않으면 시작하지 않습니다. 운아리 전용입니다.
+
+클라이언트 요청·입력·표시 검증은 저장소 루트에서
+`node --test tools/test_frontend_client.mjs`로 실행합니다. 실제 API·AI는 호출하지 않습니다.
 
 ## 배포용 빌드
 

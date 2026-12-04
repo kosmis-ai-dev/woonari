@@ -27,6 +27,10 @@ html {
   scroll-behavior: smooth;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   min-height: 100dvh;
@@ -462,10 +466,355 @@ a {
 .service-go {
   grid-row: 1 / span 2;
   align-self: center;
-  font-family: var(--font-en);
+  font-family: var(--font-ui);
   font-size: 0.72rem;
   letter-spacing: 0.08em;
   color: var(--champagne);
+}
+
+/* Fortune input and reading */
+body:has(.fortune-dialog[open]) {
+  overflow: hidden;
+}
+
+.fortune-dialog {
+  width: min(calc(100% - 24px), 560px);
+  max-height: min(92dvh, 940px);
+  padding: 0;
+  margin: auto;
+  border: 1px solid #e7cbd0;
+  border-radius: 26px;
+  color: var(--rose-ink);
+  background: var(--pearl);
+  box-shadow: 0 24px 90px #452a3866;
+}
+
+.fortune-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.fortune-dialog::backdrop {
+  background: #3f293b88;
+  backdrop-filter: blur(5px);
+}
+
+.fortune-dialog-heading {
+  display: grid;
+  grid-template-columns: 48px 1fr 42px;
+  gap: 10px;
+  align-items: center;
+  padding: 16px;
+  border-bottom: 1px solid #ebd9dd;
+  flex-shrink: 0;
+  background: linear-gradient(120deg, #fff7f8, #ffecef);
+}
+
+.dialog-mascot {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.fortune-dialog-heading h2 {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  line-height: 1.45;
+}
+
+.dialog-close {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: 1.8rem;
+  background: #fff9fb;
+}
+
+.fortune-dialog-content {
+  padding: 16px 20px 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.fortune-note,
+.field-hint,
+.privacy-note,
+.result-caption,
+.result-period {
+  color: var(--rose-mid);
+  line-height: 1.55;
+  font-size: 0.85rem;
+}
+
+.fortune-note {
+  margin: 0 0 18px;
+}
+
+.fortune-form fieldset {
+  margin: 0 0 20px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.fortune-form legend {
+  padding: 0;
+  margin-bottom: 12px;
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+
+.fortune-form label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 0.86rem;
+}
+
+.birth-date-grid,
+.birth-pair-grid {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.birth-date-grid {
+  grid-template-columns: 1.5fr 1fr 1fr;
+}
+
+.birth-pair-grid {
+  grid-template-columns: 1fr 1fr;
+}
+
+.fortune-form input:not([type="checkbox"]),
+.fortune-form select {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px;
+  border: 1px solid #d9b8c1;
+  border-radius: 12px;
+  color: var(--rose-ink);
+  background: #fff;
+  font: inherit;
+  font-size: 16px;
+}
+
+.fortune-form input:focus-visible,
+.fortune-form select:focus-visible,
+.fortune-dialog button:focus-visible,
+.reading-details summary:focus-visible {
+  outline: 3px solid var(--champagne-soft);
+  outline-offset: 3px;
+}
+
+.fortune-form .check-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 16px;
+}
+
+.check-field input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--rose-mid);
+}
+
+.check-field:has(input:disabled) {
+  opacity: 0.55;
+}
+
+.field-hint {
+  margin: 0;
+}
+
+.privacy-note {
+  margin: 0 0 14px;
+  font-size: 0.8rem;
+}
+
+.fortune-form-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.fortune-form button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.fortune-progress {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 18px 0;
+  text-align: center;
+  line-height: 1.6;
+}
+
+.reading-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--blush);
+  border-top-color: var(--rose-mid);
+  border-radius: 50%;
+  animation: reading-spin 0.9s linear infinite;
+}
+
+.fortune-progress p {
+  margin: 0;
+}
+
+.fortune-error {
+  padding: 13px 14px;
+  border: 1px solid #d5a4a9;
+  border-radius: 14px;
+  color: #803b46;
+  background: #fff0f1;
+  line-height: 1.6;
+}
+
+.fortune-result:focus {
+  outline: none;
+}
+
+.reading-title {
+  margin: 8px 0 6px;
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+}
+
+.result-period {
+  margin: 0 0 18px;
+}
+
+.reading-summary {
+  padding: 16px;
+  border-radius: 18px;
+  background: #ffecef;
+  font-weight: 500;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+
+.reading-section,
+.reading-advice,
+.result-calculation,
+.result-saju {
+  margin: 22px 0;
+}
+
+.reading-section h4,
+.reading-advice h4,
+.result-calculation h4,
+.result-saju h4 {
+  margin: 0 0 9px;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.reading-text {
+  margin: 0;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.reading-advice {
+  padding: 16px;
+  border-radius: 18px;
+  background: #f2e8dd;
+}
+
+.reading-advice ul {
+  padding-left: 20px;
+  margin: 0;
+  line-height: 1.8;
+}
+
+.reading-details {
+  margin: 22px 0;
+  padding-top: 16px;
+  border-top: 1px solid #e5cbd1;
+}
+
+.reading-details summary {
+  cursor: pointer;
+  line-height: 1.6;
+  font-weight: 600;
+}
+
+.pillar-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  text-align: center;
+}
+
+.pillar-grid div {
+  padding: 10px 4px;
+  border-radius: 10px;
+  background: #ffecef;
+}
+
+.pillar-grid dt {
+  font-size: 0.8rem;
+  margin-bottom: 6px;
+}
+
+.pillar-grid dd {
+  margin: 0;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+.result-values,
+.result-scores {
+  font-size: 0.85rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+dl.result-values,
+.result-scores {
+  display: grid;
+  grid-template-columns: minmax(80px, auto) minmax(0, 1fr);
+  gap: 7px 12px;
+}
+
+.result-values dt,
+.result-scores dt {
+  font-weight: 500;
+}
+
+.result-values dd,
+.result-scores dd {
+  margin: 0;
+}
+
+.result-values .result-values {
+  display: block;
+  padding-left: 14px;
+}
+
+.reading-again {
+  width: 100%;
+  margin-top: 8px;
+}
+
+@keyframes reading-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 /* Soft coming-soon strip */

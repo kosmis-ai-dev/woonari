@@ -1,4 +1,4 @@
-/** 우선 진행 서비스 17종 — API 연결 전 안내용 */
+/** CR-028 / T-049: 공개 운세 API와 연결하는 대표 서비스 17종. */
 export const SERVICE_GROUPS = [
   {
     id: "flow",
@@ -131,3 +131,18 @@ export const SERVICE_GROUPS = [
     ],
   },
 ];
+
+export const SERVICES = SERVICE_GROUPS.flatMap((group) => group.items);
+
+export function findService(identifier) {
+  return SERVICES.find((service) => service.id === identifier);
+}
+
+export function serviceOptions(service) {
+  return {
+    requiresPartner: service.id === "ourgrowthluck",
+    solarOnly: service.id === "jewelryluck",
+    annual: service.id === "yearly",
+    extraParameters: service.path.startsWith("/v1/un/"),
+  };
+}

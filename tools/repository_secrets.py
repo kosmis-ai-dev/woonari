@@ -77,6 +77,7 @@ _PUBLIC_AUTH_LITERALS = {
     ("python_api/app/auth_settings.py", "service_host"): frozenset({b"127.0.0.1"}),
     ("python_api/app/config.py", "service_host"): frozenset({b"127.0.0.1"}),
     (".project/features/F13.json", "service_host"): frozenset({b"127.0.0.1"}),
+    (".project/features/F15.json", "service_host"): frozenset({b"127.0.0.1"}),
     ("front/README.md", "service_host"): frozenset({b"127.0.0.1"}),
     ("python_api/app/auth_store.py", "api_secret_literal"): frozenset({
         b"VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin"

@@ -9,7 +9,9 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, FastAPI, Header, Path, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.ai import Interpreter, OpenAIInterpreter, validate_interpretation
 from app.ai_quota import DailyAIQuota
@@ -127,7 +129,7 @@ def create_app(
         interpreter = None
         try:
             if production or uses_mysql:
-                await run_in_threadpool(verify_production_store, application.state.auth_service.store)
+                await run_in_threadpool(verify_production_store, application.state.auth_store)
             interpreter = (
                 interpreter_factory(application.state.settings) if interpreter_factory
                 else _default_interpreter(
@@ -144,17 +146,21 @@ def create_app(
                 if interpreter is not None:
                     await interpreter.close()
             finally:
-                await application.state.auth_service.gateway.close()
+                if application.state.auth_service is not None:
+                    await application.state.auth_service.gateway.close()
 
     application = FastAPI(
         title="un API",
         version="0.1.0",
         lifespan=lifespan,
+        docs_url=None if configuration.woonari_request_payload_hash else "/docs",
         description=DESCRIPTION,
         openapi_tags=[
             *TAGS,
-            {"name": AUTH_TAG, "description": "카카오·구글·네이버 로그인, 회원 정보와 로그인 세션을 관리합니다."},
-            {"name": MEMBER_BIRTH_TAG, "description": "로그인한 본인의 생년월일·태어난 시각·성별·양력/음력·윤달 정보를 저장하고 수정합니다."}
+            *([
+                {"name": AUTH_TAG, "description": "카카오·구글·네이버 로그인, 회원 정보와 로그인 세션을 관리합니다."},
+                {"name": MEMBER_BIRTH_TAG, "description": "로그인한 본인의 생년월일·태어난 시각·성별·양력/음력·윤달 정보를 저장하고 수정합니다."}
+            ] if configuration.woonari_auth_enabled else [])
         ],
         swagger_ui_parameters={
             "docExpansion": "list",
@@ -164,19 +170,50 @@ def create_app(
         },
     )
     application.state.settings = configuration
-    application.state.ai_quota = ai_quota or DailyAIQuota(
+    if ai_quota is None and configuration.ai_quota_backend == "dynamodb":
+        raise RuntimeError("공유 AI 한도 저장소는 전용 실행 연결을 명시적으로 주입해야 합니다.")
+    application.state.ai_quota = ai_quota if ai_quota is not None else DailyAIQuota(
         state_root / "ai/usage.sqlite3", private_root=state_root,
         limit=application.state.settings.ai_daily_call_limit,
     )
     from app.auth_providers import SocialOAuthGateway
     from app.auth_store import SQLiteAuthStore
 
+    application.state.auth_store = auth_store if auth_store is not None else SQLiteAuthStore(state_root / "auth/auth.sqlite3")
     application.state.auth_service = AuthService(
         social_configuration,
-        auth_store if auth_store is not None else SQLiteAuthStore(state_root / "auth/auth.sqlite3"),
+        application.state.auth_store,
         oauth_gateway if oauth_gateway is not None else SocialOAuthGateway(),
         clock=auth_clock
-    )
+    ) if configuration.woonari_auth_enabled else None
+
+    if configuration.woonari_cors_origins:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(configuration.woonari_cors_origins),
+            allow_credentials=False,
+            allow_methods=["GET", "HEAD", "POST", "OPTIONS"],
+            allow_headers=["Content-Type", "X-API-Key", "X-Amz-Content-Sha256", "Authorization"],
+            max_age=600,
+        )
+
+    if configuration.woonari_request_payload_hash:
+        @application.get("/docs", include_in_schema=False)
+        def signed_payload_docs():
+            page = get_swagger_ui_html(
+                openapi_url=application.openapi_url,
+                title="un API · Swagger",
+                swagger_ui_parameters=application.swagger_ui_parameters,
+            ).body.decode("utf-8")
+            interceptor = """requestInterceptor: async function(request) {
+              const body = request.body == null ? '' : request.body;
+              if (typeof body !== 'string') throw new Error('JSON 요청 본문만 지원합니다.');
+              const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body));
+              request.headers['x-amz-content-sha256'] = Array.from(new Uint8Array(digest))
+                .map(value => value.toString(16).padStart(2, '0')).join('');
+              return request;
+            },"""
+            return HTMLResponse(page.replace("SwaggerUIBundle({", "SwaggerUIBundle({\n" + interceptor, 1))
 
     @application.middleware("http")
     async def auth_privacy(request: Request, call_next):
@@ -428,7 +465,8 @@ def create_app(
     ):
         return await run_fortune(kind, body, interpreter)
 
-    application.include_router(social_auth_router())
+    if configuration.woonari_auth_enabled:
+        application.include_router(social_auth_router())
     application.include_router(router)
     return application
 

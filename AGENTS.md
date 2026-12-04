@@ -12,7 +12,7 @@
 - AWS CLI는 `./woonari aws ...`를 사용한다. 신규 12자리 계정 ID와 전용 `woonari` 프로필의 실제 계정 일치 확인이 필요하다. 기존 계정·default 프로필·환경 키·공유 `~/.aws`로 대체하지 않는다. 승인된 Bedrock 장기 키 모드는 고정한 HTTPS 엔드포인트를 직접 호출한다.
 - 사용자 승인에 따라 AI의 장기 키 발급 계정은 DB·Secrets Manager용 Woonari AWS 계정과 별도로 사용한다. `BEDROCK_ACCOUNT_ID`에 고정한 AI 계정은 해당 키의 인증된 추론 프로필 응답으로 검증한다. AI 설정을 바꿀 때 기존 AWS 프로필·DB 계정을 변경하지 않는다.
 - AI 제공자·모델·인증모드·일일한도와 `AWS_BEARER_TOKEN_BEDROCK`는 Python Settings에서 읽는다. `BEDROCK_AUTH_MODE=api_key`일 때 고정 HTTPS 추론 프로필 응답의 실제 AI 계정을 검증한 뒤 모델 전송 직전에만 한도를 예약한다. 공식 실행기는 상속된 앱 환경변수를 제거하며, Python 직접 실행은 전용 프로세스 환경변수 또는 절대경로 `WOONARI_ENV_FILE`을 사용할 수 있다. 기존 `.local` 파일은 이관 원본으로 보존하며 Python `.env`가 없는 기존 실행에만 호환한다.
-- AI 모델 전송은 `WOONARI_STATE_DIR/ai/usage.sqlite3`의 한국시간 일일 시도 한도(최대100)를 공유한다. 현재 로컬 `WOONARI_STATE_DIR`는 기존 `.local/woonari`를 유지한다. 기록 삭제·초기화로 한도를 우회하거나 자동 재시도로 호출을 늘리지 않는다. 키·프롬프트·사용자 식별자를 사용량 기록에 넣지 않는다.
+- AI 모델 전송은 CR-028의 DynamoDB 공유 원장으로 한국시간 일일 시도 한도(최대100)를 공유한다. 기존 `WOONARI_STATE_DIR/ai/usage.sqlite3`와 마커는 이관 원본으로 보존하고 로컬 상태 경로는 `.local/woonari`를 유지한다. 기록 삭제·초기화로 한도를 우회하거나 자동 재시도로 호출을 늘리지 않는다. 키·프롬프트·사용자 식별자를 사용량 기록에 넣지 않는다.
 - 서비스 DB는 Python Settings의 `WOONARI_DB_BACKEND=mysql` 및 `WOONARI_DB_*`로 명시한다. 만세력·판정자료·인증 저장소는 같은 `woonari` DB에 TLS로 연결하고 시작 시 인증 스키마를 읽기 전용 검증한다. 운영은 명시적인 MySQL·전용 영속 상태 경로가 필수이며 실패 시 SQLite로 대체하지 않는다. 기존 Secrets Manager/전용 AWS CLI는 관리·명시적 설정 이관용으로 보존한다.
 - 실제 계정이 미확인이라면 인증 연결을 완료했다고 보고하지 않는다. 비밀번호·토큰·액세스 키를 채팅/명령 인자/로그/소스에 기록하지 않는다.
 - 원본 ASP의 연결 정보는 과거 참조 자료다. 신규 프로젝트의 실제 DB·AWS 인증으로 사용하지 않는다.
@@ -30,10 +30,18 @@
 
 ## 프론트 작업본
 
-- API 미연결 프론트는 `front/`의 Vite 정적 페이지다. 로컬 전용 포트는 5178이며 API 9090·보드18101을 변경하지 않는다.
+- 프론트는 `front/`의 Vite 정적 페이지이며 CR-028에 따라 17종 운세 입력·결과를 `https://api.woonari.com`에 연결한다. 로컬 전용 포트는 5178이며 API 9090·보드18101을 변경하지 않는다.
 - 마스코트는 `front/public/images/mascot.png`를 모듈 자산으로 가져와 빌드에 포함한다. 배포 결과는 `front/dist/`이며 소스·검토한 이미지·잠금파일만 Git에 게시하고 `node_modules/`·`dist/`·비밀 설정은 제외한다.
 - CR-026 사용자 승인에 따라 검토한 프론트 파일을 같은 전용 저장소에 게시할 수 있다. ASP 원본·과거 사이트 자산·임의 새 프론트 파일을 자동 허용하지 않으며 게시 도구의 명시 목록을 유지한다.
-- CR-027 사용자 승인에 따라 실제 정적 배포는 `./woonari front deploy|status`로 관리한다. 전용 AWS의 비공개 S3(ap-southeast-2)·CloudFront OAC·ACM(us-east-1)·기존 Route53의 `woonari.com`/`www.woonari.com`만 연결하고 API는 연결하지 않는다. 실제 리소스 기록과 원래 DNS는 `.local/woonari/deploy/`에 보존한다. 재배포는 이전 해시 자산·버전을 삭제하지 않는다.
+- CR-027 사용자 승인에 따라 실제 정적 배포는 `./woonari front deploy|status`로 관리한다. 전용 AWS의 비공개 S3(ap-southeast-2)·CloudFront OAC·ACM(us-east-1)·기존 Route53의 `woonari.com`/`www.woonari.com`을 사용한다. CR-028은 별도 Lambda API 연결을 승인했다. 실제 리소스 기록과 원래 DNS는 `.local/woonari/deploy/`에 보존한다. 재배포는 이전 해시 자산·버전을 삭제하지 않는다.
+
+## Lambda API (CR-028)
+
+- 배포·상태는 `python_api/.venv/bin/python tools/api_deploy.py deploy|status`로 관리한다. 전용 계정의 Sydney Lambda와 AWS_IAM Function URL을 별도 CloudFront OAC로 연결하고 `api.woonari.com`만 API DNS로 사용한다. 원본 URL의 익명 접근은 허용하지 않는다.
+- 승인된 네트워크는 기존 private subnet 두 곳, Lambda 전용 보안그룹에서 기존 DB TCP3306, Bedrock 전용 인터페이스 엔드포인트 TCP443 및 DynamoDB 게이트웨이다. DB의 다른 기존 규칙은 유지한다.
+- Lambda 환경설정은 Python 설정에서 비공개로 이관하고 `.env`는 ZIP·공개 S3·Git에 넣지 않는다. 클라우드의 미설정 소셜 로그인은 비활성화한다.
+- 로컬과 Lambda는 같은 DynamoDB 원장으로 한국시간 하루 최대100회 시도를 공유한다. 기존 SQLite와 마커는 보존하며 기존 사용량보다 작게 초기화하지 않는다. DynamoDB 장애 시 별도 SQLite 한도로 대체하지 않는다.
+- Function URL OAC의 POST/PUT 요청은 정확한 JSON UTF-8 본문의 SHA256 헤더가 필요하다. 프론트와 Swagger에서 동일하게 생성하며 자동 모델 재호출은 하지 않는다. 상세 절차는 `docs/lambda-deployment.md`를 따른다.
 
 <!-- proj-kit:start -->
 ## 프로젝트 보드 (.project) 규칙

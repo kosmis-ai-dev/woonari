@@ -1,6 +1,7 @@
 import { brandMark } from "./brand.js";
 import { SERVICE_GROUPS } from "./services.js";
 import MASCOT from "../images/mascot.png";
+import { createFortuneDialog } from "./fortune-form.js";
 
 const app = document.querySelector("#app");
 
@@ -24,10 +25,10 @@ function renderServices() {
             class="service"
             data-service="${item.id}"
             data-name="${item.name}"
-            aria-label="${item.name} — 곧 열려요"
+            aria-label="${item.name} 보기"
           >
             <span class="service-name">${item.name}</span>
-            <span class="service-go">soon</span>
+            <span class="service-go">풀이 →</span>
             <span class="service-blurb">${item.blurb}</span>
           </button>
         `,
@@ -76,9 +77,9 @@ app.innerHTML = `
       <section class="section" id="services">
         <div class="section-head">
           <span class="section-kicker">services</span>
-          <h2 class="section-title">먼저 만날 17가지 un</h2>
+          <h2 class="section-title">나를 위한 17가지 un</h2>
           <p class="section-desc">
-            API 연결 전, 우선 열릴 서비스만 모아 두었어요. 눌러 보시면 운아리가 알려드릴게요.
+            생년월일과 태어난 시각으로, 나에게 닿는 이야기를 만나 보세요.
           </p>
         </div>
 
@@ -95,15 +96,15 @@ app.innerHTML = `
         ${renderServices()}
       </section>
 
-      <aside class="soon" aria-label="준비 중 안내">
+      <aside class="soon" aria-label="입력 정보 안내">
         <div class="soon-mascot">
           ${mascotImg()}
         </div>
         <div>
-          <h3>아직 결과는 준비 중이에요</h3>
+          <h3>오늘의 나를 살피는 작은 시간</h3>
           <p>
-            이번 화면은 메인 한 장만 먼저 열어 둔 상태예요. 곧 생년월일을 받아
-            따뜻한 본문으로 이어질 예정이에요.
+            입력한 정보는 이 기기에 별도로 저장하지 않아요.
+            마음에 남는 이야기를 천천히 읽고, 나의 하루에 담아 보세요.
           </p>
         </div>
       </aside>
@@ -132,6 +133,7 @@ app.innerHTML = `
 const toast = app.querySelector(".toast");
 const toastTitle = app.querySelector(".toast-title");
 const toastBody = app.querySelector(".toast-body");
+const fortuneDialog = createFortuneDialog({ mascotUrl: MASCOT });
 let toastTimer;
 
 function showToast(title, body) {
@@ -154,10 +156,6 @@ app.querySelector("[data-hello]")?.addEventListener("click", () => {
 
 app.querySelectorAll(".service").forEach((btn) => {
   btn.addEventListener("click", () => {
-    const name = btn.dataset.name;
-    showToast(
-      `${name}`,
-      "아직 API는 연결 전이야. 메인만 먼저 열어 두었어.",
-    );
+    fortuneDialog.open(btn.dataset.service, btn);
   });
 });

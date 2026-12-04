@@ -119,7 +119,7 @@ def auth_settings_from_python(settings: Settings) -> AuthSettings:
 
 
 def validate_production_auth(settings: Settings, auth: AuthSettings) -> None:
-    if settings.woonari_env != "production":
+    if settings.woonari_env != "production" or not settings.woonari_auth_enabled:
         return
     if not all(auth.configured(provider) for provider in SocialProvider):
         raise RuntimeError("운영 소셜 로그인에는 세 제공자의 Client ID와 Client secret 설정이 모두 필요합니다.")

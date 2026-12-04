@@ -119,6 +119,20 @@ class AwsIsolationTests(unittest.TestCase):
                 aws.main(command)
             run.assert_not_called()
 
+    def test_lambda_execution_role_option_is_not_a_credential_override(self):
+        for operation in ("create-function", "update-function-configuration"):
+            aws.validate_arguments(["lambda", operation, "--role", "dedicated-role"])
+        with self.assertRaisesRegex(RuntimeError, "overrides"):
+            aws.validate_arguments(["lambda", "invoke", "--role", "dedicated-role"])
+
+    def test_lambda_execution_role_from_another_account_is_rejected_before_execution(self):
+        for role in ("arn:aws:iam::999999999999:role/woonari-api-lambda", "arn:aws:iam::123456789012:role/other"):
+            with patch.object(aws, "load_config", return_value=self.config), \
+                    patch.object(aws.subprocess, "run") as run, \
+                    self.assertRaisesRegex(RuntimeError, "dedicated Woonari role"):
+                aws.main(["lambda", "create-function", "--role", role])
+            run.assert_not_called()
+
     def test_eks_update_kubeconfig_cannot_modify_shared_kubernetes_config(self):
         for command in (["eks", "update-kubeconfig", "--name", "project-cluster"],
                         ["eks", "--region", "ap-northeast-2", "update-kubeconfig", "--name", "cluster"]):

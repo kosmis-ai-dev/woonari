@@ -116,6 +116,12 @@ def validate_arguments(args: list[str]) -> None:
         fail("Use ./woonari aws <service> <operation>, configure sso, or --version.")
     for arg in args:
         option = arg.split("=", 1)[0]
+        # Lambda's execution-role input does not switch CLI credentials.
+        # Only this exact option is allowed; its account is checked below.
+        if option == "--role" and args[:2] in (
+            ["lambda", "create-function"], ["lambda", "update-function-configuration"]
+        ):
+            continue
         if option.startswith("--") and any(blocked.startswith(option) for blocked in BLOCKED_OPTIONS):
             fail("AWS account, endpoint, credential and debug overrides are blocked by the project wrapper.")
     command = args[0]
@@ -159,6 +165,12 @@ def assert_account(prefix: list[str], env: dict[str, str], account_id: str) -> d
 def main(args: list[str]) -> int:
     validate_arguments(args)
     config = load_config()
+    if args[:2] in (["lambda", "create-function"], ["lambda", "update-function-configuration"]):
+        for index, argument in enumerate(args):
+            if argument.split("=", 1)[0] == "--role":
+                role = argument.split("=", 1)[1] if "=" in argument else (args[index + 1] if index + 1 < len(args) else "")
+                if role != f"arn:aws:iam::{config['aws']['account_id']}:role/woonari-api-lambda":
+                    fail("Lambda execution role must be the dedicated Woonari role in this account.")
     for relative in ("", "sso/cache", "cli/cache", "boto/cache", "login/cache"):
         private_dir(STATE / "aws" / relative)
     env = aws_environment(config)
@@ -167,7 +179,7 @@ def main(args: list[str]) -> int:
         return subprocess.run([*prefix, *args], env=env, cwd=ROOT, check=False).returncode
     interactive = args[:1] == ["configure"] and args != ["configure", "list"]
     validate_profile(
-        config, required=not interactive, protect_response=args[0] in {"secretsmanager", "bedrock-runtime"},
+        config, required=not interactive, protect_response=args[0] in {"secretsmanager", "bedrock-runtime", "lambda"},
     )
     prefix = cli_prefix(env)
     if interactive:

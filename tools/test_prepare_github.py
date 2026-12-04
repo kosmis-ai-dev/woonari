@@ -107,6 +107,8 @@ def test_runtime_logic_is_never_silently_changed_by_credential_sanitization():
 @pytest.mark.parametrize("relative", [
     "front", "front/public/images", "front/public/images/mascot.png",
     "front/public/js/main.js", "front/vite.config.js", "front/package-lock.json",
+    "front/public/js/fortune-api.js", "front/public/js/fortune-form.js",
+    "front/public/js/fortune-result.js",
 ])
 def test_reviewed_frontend_is_included(relative):
     assert exclusion(ROOT / relative) is None
@@ -118,6 +120,7 @@ def test_reviewed_frontend_is_included(relative):
     "front/public/images/../../.env", "front/public/images/other-project.png",
     "front/public/js/legacy.asp", "front/public/images/raw.sql", "front/.local/key",
     "front/public/images/secret.key", "front/../other-project/index.html",
+    "front/public/js/unreviewed-client.js",
 ])
 def test_frontend_builds_dependencies_and_unreviewed_files_are_excluded(relative):
     assert exclusion(ROOT / relative)
