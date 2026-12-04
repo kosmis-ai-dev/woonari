@@ -1,7 +1,14 @@
-/** CR-028 / T-049: anonymous HTTPS requests, without browser-stored identity. */
+/** CR-029 / T-050: local API for loopback pages; HTTPS API for deployment. */
 import { SERVICES } from "./services.js";
 
-export const API_BASE_URL = "https://api.woonari.com";
+export function apiBaseUrlForHostname(hostname = globalThis.location?.hostname) {
+  if (hostname === "localhost" || hostname === "127.0.0.1") {
+    return `http://${hostname}:9090`;
+  }
+  return "https://api.woonari.com";
+}
+
+export const API_BASE_URL = apiBaseUrlForHostname();
 export const REQUEST_TIMEOUT_MS = 150000;
 const ALLOWED_PATHS = new Set(SERVICES.map((service) => service.path));
 

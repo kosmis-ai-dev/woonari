@@ -1,0 +1,47 @@
+{
+  "id": "T-050",
+  "title": "로컬·운영 프론트 API 주소 분리와 로컬 CORS 검증",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F05",
+    "F12",
+    "F13",
+    "F14",
+    "F16"
+  ],
+  "dependsOn": [
+    "T-049"
+  ],
+  "changes": [
+    "CR-029"
+  ],
+  "description": "localhost/127.0.0.1 프론트는 해당 로컬9090 API에 연결하고 운영 프론트는 api.woonari.com을 유지한다. 로컬 CORS 설정과 계산 요청을 확인하고 자동 클라우드 전환을 금지한다.",
+  "acceptance": [
+    "localhost:5178 → localhost:9090, 127.0.0.1:5178 → 127.0.0.1:9090",
+    "운영은 https://api.woonari.com 유지, 임의 URL 주입과 실패 시 클라우드 재시도 없음",
+    "로컬 API CORS와 실제 include_ai=false 계산 연결 정상",
+    "관련 클라이언트 검증·빌드·게시 검사와 명세/main 동기화"
+  ],
+  "tests": [
+    "node --test tools/test_frontend_client.mjs",
+    "npm run build",
+    "로컬 CORS preflight 및 계산 HTTP 검증"
+  ],
+  "createdAt": "2026-12-04",
+  "updatedAt": "2026-12-04",
+  "history": [
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-029",
+      "text": "착수: 배포 API 고정 주소를 확인했고 로컬 연결을 분리한다."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-029",
+      "text": "완료: localhost/127 각각 프론트5178·API9090 CORS/2027계산200. Chrome localhost 실제 계산표시 확인, AI호출0. Node20·게시/비밀값58+21subtests·빌드/Ruff 통과. 운영 재배포 HTTPS/자산 검증 완료. 명세와 main 게시 반영."
+    }
+  ]
+}

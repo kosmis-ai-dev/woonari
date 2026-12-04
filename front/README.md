@@ -9,8 +9,16 @@
 탄생석은 양력 생일만 사용합니다. 성별과 출생 시각을 임의로 추정하지 않습니다.
 
 `un 풀이 보기`는 실제 본문 생성, `계산만 확인`은 본문 없이 계산 결과를 요청합니다.
-API 주소는 공개 HTTPS `https://api.woonari.com`이며 브라우저에 API 키·로그인 토큰을
-넣지 않습니다. 요청 본문의 SHA-256 헤더는 Lambda 원본 서명을 위한 공개 무결성
+CR-029부터 현재 화면의 호스트명으로 API 주소를 선택합니다.
+
+| 프론트 주소 | 호출할 API |
+|---|---|
+| `http://localhost:5178` | `http://localhost:9090` |
+| `http://127.0.0.1:5178` | `http://127.0.0.1:9090` |
+| `https://woonari.com`, `https://www.woonari.com` 등 다른 호스트 | `https://api.woonari.com` |
+
+로컬 API가 꺼져 있거나 요청에 실패하면 연결 오류를 표시하며 운영 API로 재전송하지 않습니다.
+브라우저에 API 키·로그인 토큰을 넣지 않습니다. 요청 본문의 SHA-256 헤더는 Lambda 원본 서명을 위한 공개 무결성
 값입니다. 같은 UTF-8 JSON 문자열을 해시하고 전송하며 자동 재시도하지 않습니다.
 
 공개 API의 배포·CORS·공유 호출 한도는 [Lambda 배포 안내](../docs/lambda-deployment.md)를
@@ -39,7 +47,10 @@ npm run dev
 ```
 
 - Local: http://127.0.0.1:5178/
-- Network: http://&lt;사설IP&gt;:5178/
+- Local: http://localhost:5178/
+
+로컬 API도 저장소 루트의 `./woonari start`로 실행합니다. 포트는9090이며 API의
+`WOONARI_CORS_ORIGINS`에는 두 로컬 프론트 origin을 허용해야 합니다.
 
 `strictPort: true` — 5178이 비어 있지 않으면 시작하지 않습니다. 운아리 전용입니다.
 

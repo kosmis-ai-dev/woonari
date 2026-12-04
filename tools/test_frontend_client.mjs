@@ -1,11 +1,11 @@
-/** CR-028 / T-049: client contracts; never contact the API or generate prose. */
+/** CR-028 / T-049, CR-029: client contracts; never contact an API or generate prose. */
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
 import test from "node:test";
 
 import { SERVICES, findService } from "../front/public/js/services.js";
 import { buildFortuneRequest, defaultTarget, koreanToday } from "../front/public/js/fortune-form.js";
-import { API_BASE_URL, FortuneApiError, requestFortune, sha256Body } from "../front/public/js/fortune-api.js";
+import { API_BASE_URL, FortuneApiError, apiBaseUrlForHostname, requestFortune, sha256Body } from "../front/public/js/fortune-api.js";
 import { renderFortuneResult } from "../front/public/js/fortune-result.js";
 
 function birthValues(prefix = "birth", changes = {}) {
@@ -23,6 +23,52 @@ function values(changes = {}) {
 
 const result = { content: "예시 풀이", interpretation: null, result: { kind: "daily", calculations: [] } };
 const response = (data, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
+
+test("loopback frontend hostnames choose the matching local API", () => {
+  assert.equal(apiBaseUrlForHostname("localhost"), "http://localhost:9090");
+  assert.equal(apiBaseUrlForHostname("127.0.0.1"), "http://127.0.0.1:9090");
+  for (const hostname of [
+    "woonari.com", "www.woonari.com", "another.invalid", "localhost.another.invalid",
+    "127.0.0.1.another.invalid", "localhost:5178", "[::1]", "192.168.0.10", "", undefined,
+  ]) assert.equal(apiBaseUrlForHostname(hostname), "https://api.woonari.com");
+});
+
+test("fresh local modules use local URLs and never fall back to cloud after failure", { concurrency: false }, async () => {
+  const originalLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
+  try {
+    for (const hostname of ["localhost", "127.0.0.1"]) {
+      Object.defineProperty(globalThis, "location", { configurable: true, value: { hostname } });
+      const localClient = await import(`../front/public/js/fortune-api.js?local-routing-test=${hostname}`);
+      const expected = `http://${hostname}:9090/v1/fortunes/daily`;
+      assert.equal(localClient.API_BASE_URL, `http://${hostname}:9090`);
+      const payload = buildFortuneRequest(findService("daily"), values(), false);
+      let calls = [];
+      const actual = await localClient.requestFortune(findService("daily"), payload, {
+        cryptoImpl: webcrypto,
+        fetchImpl: async (url, options) => {
+          calls.push(url);
+          assert.equal(options.body, JSON.stringify(payload));
+          assert.equal(options.headers["x-amz-content-sha256"], createHash("sha256").update(options.body).digest("hex"));
+          return response(result);
+        },
+      });
+      assert.equal(actual, result);
+      assert.deepEqual(calls, [expected]);
+      calls = [];
+      await assert.rejects(localClient.requestFortune(findService("daily"), payload, {
+        cryptoImpl: webcrypto,
+        fetchImpl: async (url) => {
+          calls.push(url);
+          throw new TypeError("Local API unavailable");
+        },
+      }), { code: "connection_failed" });
+      assert.deepEqual(calls, [expected]);
+    }
+  } finally {
+    if (originalLocation) Object.defineProperty(globalThis, "location", originalLocation);
+    else delete globalThis.location;
+  }
+});
 
 test("all 17 selected services build strict public request shapes", () => {
   assert.equal(SERVICES.length, 17);

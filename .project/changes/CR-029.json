@@ -1,0 +1,39 @@
+{
+  "id": "CR-029",
+  "title": "로컬 프론트는 localhost API로 연결",
+  "request": "로컬은 로컬호스트로 연결하는거는 잊지마",
+  "summary": "로컬 프론트의 API 주소를 로컬9090으로 분리하고 운영은 기존 HTTPS 주소를 유지한다. 로컬 CORS와 실제 계산 연결을 확인하며 클라우드 대체 호출을 하지 않는다.",
+  "status": "done",
+  "impact": {
+    "features": [
+      "F05",
+      "F12",
+      "F13",
+      "F14",
+      "F16"
+    ],
+    "verifyFeatures": [],
+    "tasksAdded": [
+      "T-050"
+    ],
+    "tasksReworked": [],
+    "tasksUpdated": [],
+    "tasksVerify": [],
+    "planChanged": false
+  },
+  "createdAt": "2026-12-04",
+  "updatedAt": "2026-12-04",
+  "history": [
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "text": "접수·영향 분석: 사용자 명시 지시에 따라 로컬/운영 연결을 분리해 구현한다."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-029",
+      "text": "완료: 로컬 API 주소 분리·CORS·실제 로컬 브라우저 계산 확인. 운영 API 경로 유지 및 프론트 재배포."
+    }
+  ]
+}

@@ -34,6 +34,12 @@ Python을 직접 실행할 때 우선순위는 **프로세스 환경변수 → �
 
 공식 로컬 실행은 계속 `./woonari start|stop|status`를 사용합니다. 변경한 설정은 재시작 후 반영됩니다. Swagger는 `http://127.0.0.1:9090/docs`입니다.
 
+CR-029부터 로컬 프론트 `http://localhost:5178`은 `http://localhost:9090`,
+`http://127.0.0.1:5178`은 `http://127.0.0.1:9090`으로 요청합니다. 로컬 Python 설정의
+`WOONARI_CORS_ORIGINS`에 `http://localhost:5178`과 `http://127.0.0.1:5178`을 허용합니다.
+API가 꺼져 있거나 요청에 실패해도 운영 API로 자동 전환하지 않습니다. 공개 woonari 화면은
+계속 `https://api.woonari.com`을 호출하며 DB·Bedrock 설정과 공유 호출 한도는 그대로 유지합니다.
+
 ## 소셜 로그인 항목
 
 | 항목 | 입력할 값 |

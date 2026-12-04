@@ -18,6 +18,11 @@ class RedactionTests(unittest.TestCase):
             ('python_api/app/auth_settings.py', b'auth_public_base_url = "http://127.0.0.1:9090"\n'),
             ('python_api/app/config.py', b'auth_public_base_url = "http://127.0.0.1:9090"\n'),
             ('.project/features/F13.json', b'local_url = "http://127.0.0.1:5178"\n'),
+            ('.project/features/F05.json', b'local_url = "http://127.0.0.1:5178"\n'),
+            ('.project/features/F12.json', b'local_url = "http://127.0.0.1:5178"\n'),
+            ('.project/features/F14.json', b'local_url = "http://127.0.0.1:5178"\n'),
+            ('.project/features/F16.json', b'local_url = "http://127.0.0.1:5178"\n'),
+            ('.project/tasks/T-050.json', b'local_url = "http://127.0.0.1:5178"\n'),
             ('front/README.md', b'local_url = "http://127.0.0.1:5178"\n'),
             ('python_api/app/auth_store.py', b'secret = "VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin"\n')
         ]

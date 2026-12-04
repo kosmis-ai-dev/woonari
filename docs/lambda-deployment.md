@@ -5,6 +5,11 @@ Python API는 `https://api.woonari.com`에서 제공하고 `https://woonari.com`
 [프론트 배포](frontend-deployment.md), 입력·결과 화면은 [프론트 안내](../front/README.md)를
 따릅니다. 실제 배포 완료는 상태 명령과 HTTPS 응답으로 확인합니다.
 
+CR-029에 따라 로컬 화면은 로컬 API를 사용합니다. `localhost:5178`은
+`http://localhost:9090`, `127.0.0.1:5178`은 `http://127.0.0.1:9090`을 호출합니다.
+로컬 요청 실패 시 Lambda로 우회하지 않습니다. 이 문서의 공개 Lambda 주소는 운영 화면과
+명시적인 배포 검증에 사용합니다.
+
 ## 구성
 
 | 항목 | 설정 |

@@ -30,7 +30,7 @@
 
 ## 프론트 작업본
 
-- 프론트는 `front/`의 Vite 정적 페이지이며 CR-028에 따라 17종 운세 입력·결과를 `https://api.woonari.com`에 연결한다. 로컬 전용 포트는 5178이며 API 9090·보드18101을 변경하지 않는다.
+- 프론트는 `front/`의 Vite 정적 페이지다. CR-029에 따라 로컬 `localhost:5178`은 `http://localhost:9090`, `127.0.0.1:5178`은 `http://127.0.0.1:9090`에 연결한다. 운영은 `https://api.woonari.com`에 연결하고 로컬 실패 시 운영으로 전환하지 않는다. 로컬 API의 Python 설정에 두 로컬 origin CORS를 지정한다. API9090·보드18101은 변경하지 않는다.
 - 마스코트는 `front/public/images/mascot.png`를 모듈 자산으로 가져와 빌드에 포함한다. 배포 결과는 `front/dist/`이며 소스·검토한 이미지·잠금파일만 Git에 게시하고 `node_modules/`·`dist/`·비밀 설정은 제외한다.
 - CR-026 사용자 승인에 따라 검토한 프론트 파일을 같은 전용 저장소에 게시할 수 있다. ASP 원본·과거 사이트 자산·임의 새 프론트 파일을 자동 허용하지 않으며 게시 도구의 명시 목록을 유지한다.
 - CR-027 사용자 승인에 따라 실제 정적 배포는 `./woonari front deploy|status`로 관리한다. 전용 AWS의 비공개 S3(ap-southeast-2)·CloudFront OAC·ACM(us-east-1)·기존 Route53의 `woonari.com`/`www.woonari.com`을 사용한다. CR-028은 별도 Lambda API 연결을 승인했다. 실제 리소스 기록과 원래 DNS는 `.local/woonari/deploy/`에 보존한다. 재배포는 이전 해시 자산·버전을 삭제하지 않는다.
