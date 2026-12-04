@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 96" role="img" aria-label="´D¬">
+  <defs>
+    <linearGradient id="ink" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8B5A62"/>
+      <stop offset="100%" stop-color="#6E454C"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#D6B07A"/>
+      <stop offset="100%" stop-color="#C49A5C"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#gold)" stroke-width="1.6" stroke-linecap="round">
+    <path d="M286 28c8 2 14 10 14 18s-6 16-14 18"/>
+    <circle cx="300" cy="22" r="1.8" fill="#C49A5C" stroke="none"/>
+    <circle cx="308" cy="34" r="1.2" fill="#D6B07A" stroke="none"/>
+  </g>
+  <text
+    x="8"
+    y="62"
+    fill="url(#ink)"
+    font-family="'Gowun Dodum', 'Apple SD Gothic Neo', sans-serif"
+    font-size="56"
+    letter-spacing="0.08em"
+  >´D¬</text>
+</svg>

@@ -17,6 +17,8 @@ class RedactionTests(unittest.TestCase):
             ('python_api/app/auth_settings.py', b'"NAVER_CLIENT_SECRET": "naver_client_secret"\n'),
             ('python_api/app/auth_settings.py', b'auth_public_base_url = "http://127.0.0.1:9090"\n'),
             ('python_api/app/config.py', b'auth_public_base_url = "http://127.0.0.1:9090"\n'),
+            ('.project/features/F13.json', b'local_url = "http://127.0.0.1:5178"\n'),
+            ('front/README.md', b'local_url = "http://127.0.0.1:5178"\n'),
             ('python_api/app/auth_store.py', b'secret = "VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin"\n')
         ]
         for path, source in cases:

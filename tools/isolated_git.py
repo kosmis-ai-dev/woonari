@@ -312,6 +312,10 @@ def _python_path(relative: str) -> bool:
         return False
     if any(part.casefold() in PRIVATE_PARTS or part in {".", ".."} for part in path.parts):
         return False
+    if path.parts[0] == "front":
+        from prepare_github import FRONTEND_DIRECTORIES, FRONTEND_FILES
+
+        return relative in FRONTEND_FILES or relative in FRONTEND_DIRECTORIES
     if len(path.parts) == 1:
         return relative in PYTHON_ROOT_FILES or relative in PYTHON_DIRECTORIES
     if path.parts[0] not in PYTHON_DIRECTORIES:
@@ -325,6 +329,8 @@ def _python_path(relative: str) -> bool:
 
 def assert_python_history(env: dict[str, str]) -> None:
     """T-036 / CR-016: check every reachable object, including removed ancestors."""
+    from prepare_github import FRONTEND_DIRECTORIES
+
     objects = _git(["-c", "core.quotePath=false", "rev-list", "--objects", "HEAD"], env, capture=True)
     if objects.returncode:
         fail("Python 배포 커밋 이력을 확인할 수 없습니다.")
@@ -337,7 +343,7 @@ def assert_python_history(env: dict[str, str]) -> None:
         identifiers.add(identifier)
         if path:
             if not _python_path(path):
-                fail("이 배포 이력에 ASP·사이트 자산·개인 설정·백업이 포함되어 있습니다. Python 전용 배포 브랜치를 준비하세요.")
+                fail("이 배포 이력에 ASP·미승인 사이트 자산·개인 설정·백업이 포함되어 있습니다. 검증된 배포 범위를 확인하세요.")
             if Path(path).name == ".gitattributes":
                 attributes.add(identifier)
     if not identifiers:
@@ -349,8 +355,11 @@ def assert_python_history(env: dict[str, str]) -> None:
         fail("Git 커밋 목록을 확인할 수 없습니다.")
     for commit in commits.stdout.splitlines():
         tree = _git(["ls-tree", "-r", "--name-only", "-z", commit], env, capture=True)
-        if tree.returncode or any(not _python_path(path) for path in tree.stdout.split("\0") if path):
-            fail("과거 커밋에 Python 배포 범위 밖의 파일이 있습니다. Python 전용 배포 브랜치를 준비하세요.")
+        if tree.returncode or any(
+            not _python_path(path) or path in FRONTEND_DIRECTORIES
+            for path in tree.stdout.split("\0") if path
+        ):
+            fail("과거 커밋에 승인된 Python·프론트 배포 범위 밖의 파일이 있습니다.")
     details = _git(
         ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
         env, capture=True, input_text="\n".join(sorted(identifiers)) + "\n",

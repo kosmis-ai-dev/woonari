@@ -50,7 +50,7 @@ node .project/_tools/project-dashboard.mjs check
 
 Bedrock Claude는 명시한 IAM 또는 사용자 승인 AI 전용 계정의 장기 키 모드를 사용합니다. 장기 키는 `.local/woonari/ai/bedrock.env`에만 두며, `api.env`의 `BEDROCK_AUTH_MODE=api_key`와 `BEDROCK_ACCOUNT_ID`로 발급 계정을 고정합니다. DB·CLI 계정은 유지합니다. 모델 전송 시도는 한국시간 하루 최대100회, 재시작·동시 요청에도 합계를 유지하며 전송 후 실패도 차감합니다. `GET /v1/ai-usage`는 잔여 횟수를 제공하고 초과 시429입니다. 계산·원본자료 미완성·입력 오류·전송 전 키 검증 실패는 차감하지 않습니다. 사용량DB를 삭제해 초기화하지 마세요. `/health`는 설정 존재, 실제 생성은 POST 결과로 확인합니다.
 
-Git 작업 사본은 `.publish/woonari`입니다. 다음 명령은 Python 전용 사본으로 동기화하며 사본의 과거 ASP·자산을 제거하고 `.git` 이력은 보존합니다.
+Git 작업 사본은 `.publish/woonari`입니다. CR-026부터 Python API와 검토된 `front/` 소스·마스코트·로고를 함께 게시합니다. 프론트는 API 미연결 정적 화면입니다. 게시 경로는 현재 프론트 파일의 명시적 목록으로 제한하며 새 경로는 검토 후 추가합니다. `front/node_modules/`, `front/dist/`, 환경설정·키·기존 ASP·과거 사이트 자산은 제외합니다. 다음 명령은 검증된 사본을 동기화하며 `.git` 이력은 보존합니다.
 
 ```sh
 python3 tools/prepare_github.py
@@ -60,7 +60,7 @@ python3 tools/prepare_github.py --verify
 
 실제 커밋·푸시는 전용 GitHub 로그인명·작성자와 저장소 쓰기 권한을 확인한 뒤 수행합니다. 공용 인증으로 대체하지 않습니다.
 
-작업트리에서 ASP를 지워도 과거 커밋에 ASP·사이트 자산이 있으면 함께 전송될 수 있습니다. Python 전용 최초 게시에는 기존 로컬 참조를 보존한 채 부모 커밋이 없는 새 게시 브랜치를 준비합니다.
+작업트리에서 ASP를 지워도 과거 커밋에 ASP·미승인 사이트 자산이 있으면 함께 전송될 수 있습니다. Python 전용 최초 게시에는 기존 로컬 참조를 보존한 채 부모 커밋이 없는 새 게시 브랜치를 준비합니다.
 
 ```sh
 ./woonari git prepare-python-branch publish/python-api-20261123

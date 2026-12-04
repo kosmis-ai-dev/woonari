@@ -50,6 +50,53 @@ def test_published_clone_uses_its_own_repository_root(tmp_path):
     assert subject.publication_repository(tmp_path) == tmp_path
 
 
+@pytest.mark.parametrize("relative", [
+    "front", "front/public/images", "front/public/images/mascot.png",
+    "front/public/js/main.js", "front/vite.config.js", "front/package-lock.json",
+])
+def test_reviewed_frontend_paths_are_allowed(relative):
+    assert subject._python_path(relative)
+
+
+@pytest.mark.parametrize("relative", [
+    "/front/public/images/mascot.png", "front/../python_api/app/main.py",
+    "front/public/images/../../../.local/key", "front/.env", "front/.env.example",
+    "front/public/.env", "front/.local/key", "front/node_modules/vite/package.json",
+    "front/dist/index.html", "front/public/js/legacy.asp", "front/public/images/db.sql",
+    "front/public/images/other-project.png", "front/public/images/secret.key",
+    "front/public/js/main.js\n", "old/images/mascot.png",
+])
+def test_frontend_support_does_not_expand_private_or_legacy_paths(relative):
+    assert not subject._python_path(relative)
+
+
+def test_reviewed_frontend_mascot_can_be_committed_with_python(project):
+    subject.configure_repository(project[0])
+    files = {
+        "python_api/app/main.py": b'print("Python API")\n',
+        "front/public/js/main.js": b'import mascot from "../images/mascot.png";\n',
+        "front/public/images/mascot.png": b"synthetic reviewed mascot bytes",
+    }
+    for relative, data in files.items():
+        path = project[1] / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    local_git(project, "add", "--all")
+    local_git(project, "commit", "-m", "synthetic reviewed frontend")
+    subject.assert_python_history(subject.isolated_env())
+
+
+def test_frontend_directory_name_cannot_be_a_file_in_git_history(project):
+    subject.configure_repository(project[0])
+    masquerading_file = project[1] / "front/public/images"
+    masquerading_file.parent.mkdir(parents=True)
+    masquerading_file.write_text("synthetic unrelated content")
+    local_git(project, "add", "--all")
+    local_git(project, "commit", "-m", "synthetic frontend directory masquerading file")
+    with pytest.raises(RuntimeError, match="과거|배포 범위"):
+        subject.assert_python_history(subject.isolated_env())
+
+
 def test_external_account_environment_is_removed(project, monkeypatch):
     for key in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GIT_CONFIG_COUNT",
                 "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_AUTHOR_EMAIL", "SSH_AUTH_SOCK",
@@ -388,6 +435,8 @@ def test_preparation_rejects_symlinked_index(prepared_python_tree):
     ("python_api/.local/cache.json", b"{}"),
     ("python_api/app/legacy.asp", b"<% 1 %>"),
     ("images/site.png", b"synthetic site image"),
+    ("front/node_modules/module.js", b"synthetic frontend dependency"),
+    ("front/public/images/raw.sql", b"synthetic frontend dump"),
     ("python_api/app/data/raw.sql", b"synthetic dump"),
     ("python_api/app/data/reference.dat", b"version https://git-lfs.github.com/spec/v1\noid sha256:synthetic\nsize 1\n"),
 ])

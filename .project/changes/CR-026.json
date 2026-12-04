@@ -1,0 +1,44 @@
+{
+  "id": "CR-026",
+  "title": "프론트 마스코트 이미지 배포 포함",
+  "request": "네 프론트폴더로 마스코트 이미지를 넣어줘",
+  "summary": "기존 front/public/images/mascot.png를 Vite 모듈 자산으로 참조하여 정적 빌드에 누락 없이 포함한다. 프론트와 관련 보드/문서를 승인된 저장소에 게시할 수 있도록 범위를 제한해 게시 경계를 보완하고 API 연결은 추가하지 않는다.",
+  "status": "done",
+  "impact": {
+    "features": [
+      "F05",
+      "F06",
+      "F13"
+    ],
+    "verifyFeatures": [],
+    "tasksAdded": [
+      "T-046"
+    ],
+    "tasksReworked": [],
+    "tasksUpdated": [],
+    "tasksVerify": [],
+    "planChanged": false
+  },
+  "createdAt": "2026-12-04",
+  "updatedAt": "2026-12-04",
+  "history": [
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-026",
+      "text": "사용자가 제안한 마스코트 배포 누락 수정에 동의하고 프론트 폴더 포함을 요청했다. 기존 이미지는 보존하며 참조만 수정한다."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-026",
+      "text": "영향 분석: F13 마스코트 자산 빌드, F05 게시 사본, F06 전용 Git 경계. 구현까지 승인된 요청과 지속 main push 지시에 따라 진행한다."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-026",
+      "text": "완료 — npm run build 성공. front/dist/assets/mascot-BALLjy-d.png 생성 및 원본과 동일한459446바이트·번들주소·HTML정적자산참조 검증. 실제 API 호출 추가0. 게시 경계129개 및 비밀값20개(총149개)+16subtests 통과, 관련 Ruff 통과. 명시한 프론트19파일 비밀값0·원본바이트 보존 확인. 실제 woonari.com 배포·DNS·클라우드 리소스·API/DB/AI 설정은 변경하지 않는다."
+    }
+  ]
+}

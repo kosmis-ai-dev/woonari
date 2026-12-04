@@ -1,4 +1,4 @@
-# Woonari · Python un API
+# Woonari · un API와 프론트
 
 생년월일시와 조회 날짜로 사주·운세를 계산하고, AI가 그 결과에 맞는 한국어 해석을 작성하는 독립 프로젝트입니다. API에는 운세 본문과 결과 데이터만 제공합니다.
 
@@ -20,6 +20,12 @@ Python 3.11 이상과 프로젝트 보드용 Node가 필요합니다. 준비된 
 - 사주 계산: `POST /v1/saju`
 
 설치·입력·응답은 [API 안내](python_api/README.md), 소셜 로그인·AI·DB의 로컬·배포 설정은 [Python 환경설정 안내](docs/python-runtime-config.md)를 따릅니다. 기존 `.local` API 설정을 사용하는 환경은 `./woonari config migrate-api`로 `python_api/.env`에 이전한 뒤 재시작합니다. 관리용 계정 설정은 [독립 환경 안내](docs/isolated-environment.md)를 따릅니다.
+
+## 프론트
+
+[front/](front/README.md)는 API를 호출하지 않는 정적 메인 페이지입니다. `front/`에서
+`npm ci` 후 `npm run dev`로 실행하고, `npm run build`의 `dist/` 결과를 배포합니다.
+마스코트는 `front/public/images/mascot.png`에서 빌드 자산으로 가져와 배포 파일에도 포함합니다.
 
 ## 운세 결과 보기
 

@@ -1,0 +1,38 @@
+{
+  "id": "T-044",
+  "title": "운아리 메인 랜딩 1페이지 (로고·마스코트·서비스17)",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F13"
+  ],
+  "dependsOn": [],
+  "changes": [
+    "CR-024"
+  ],
+  "description": "front/에 Vite 모바일 퍼스트 메인 1페이지를 만든다. 운아리/woonari 로고와 마스코트를 적용하고, 우선 서비스 17종만 안내한다. API는 연결하지 않는다.",
+  "acceptance": [
+    "한글 운아리·영문 woonari 로고가 메인에 적용됨",
+    "마스코트가 히어로·안내·상호작용 피드백 등 여러 역할로 등장",
+    "우선 서비스 17종이 모바일에서 탐색 가능",
+    "API 호출 없음",
+    "npm run dev로 로컬 실행 가능"
+  ],
+  "tests": [],
+  "createdAt": "2026-11-26",
+  "updatedAt": "2026-11-26",
+  "history": [
+    {
+      "date": "2026-11-26",
+      "by": "ai",
+      "change": "CR-024",
+      "text": "추가 작업 생성 및 구현 착수."
+    },
+    {
+      "date": "2026-11-26",
+      "by": "ai",
+      "change": "CR-024",
+      "text": "완료 — Vite 메인 랜딩, 운아리/woonari 로고, 마스코트 다역할, 서비스17종 안내, API 미연결, npm run dev 확인."
+    }
+  ]
+}

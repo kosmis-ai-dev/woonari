@@ -1,4 +1,4 @@
-"""CR-012 / T-025: publish the independent Python project.
+"""CR-012 / T-025, CR-026 / T-046: publish Python and reviewed frontend sources.
 
 Only value-free findings are written to PUBLICATION.json. This command neither
 logs in nor pushes. Credentials are never passed as command-line arguments.
@@ -69,6 +69,24 @@ INVENTORY = "python_api/tools/data/legacy_source_inventory.json"
 MANIFESTS = [
     "python_api/docs/source_manifest.json", "python_api/docs/catalog_source_manifest.json",
 ]
+# CR-026: permit the current standalone frontend, not arbitrary site assets.
+# New frontend paths require review before becoming part of the publication.
+FRONTEND_FILES = frozenset({
+    "front/.gitignore", "front/README.md", "front/package.json",
+    "front/package-lock.json", "front/vite.config.js", "front/public/index.html",
+    "front/public/css/style.css", "front/public/js/main.js",
+    "front/public/js/brand.js", "front/public/js/services.js",
+    "front/public/images/mascot.png", "front/public/images/mascot.webp",
+    "front/public/images/mascot-source.webp", "front/public/images/logo-140.png",
+    "front/public/images/logo-140.jpg", "front/public/images/logo-en.svg",
+    "front/public/images/logo-en.jpg", "front/public/images/logo-ko.svg",
+    "front/public/images/logo-lockup.jpg",
+})
+FRONTEND_DIRECTORIES = frozenset(
+    parent.as_posix()
+    for relative in FRONTEND_FILES
+    for parent in Path(relative).parents if parent != Path(".")
+)
 
 
 def exclusion(path: Path) -> str | None:
@@ -80,6 +98,12 @@ def exclusion(path: Path) -> str | None:
         return SKIP_FILES[name]
     if name == ".env" or (name.startswith(".env.") and name != ".env.example"):
         return "runtime environment secrets"
+    if relative.parts[0] == "front" and relative.as_posix() not in (
+        FRONTEND_FILES | FRONTEND_DIRECTORIES
+    ):
+        return "unreviewed frontend file, dependency or build output"
+    if relative.as_posix() in FRONTEND_DIRECTORIES and not path.is_dir():
+        return "frontend directory path is not a directory"
     if relative.parts[0] == "_gabia" or relative.as_posix().startswith("old/log/injection_log/"):
         return "operational usage/security log"
     if relative.as_posix().startswith(("python_api/build/", "python_api/dist/")):
@@ -121,7 +145,12 @@ def sanitize(data: bytes, relative: str):
 
 def publication_bytes(data: bytes, relative: str):
     sanitized, findings = sanitize(data, relative)
-    if findings and (relative.endswith(".py") or relative.startswith("python_api/app/")):
+    frontend_runtime = relative.startswith("front/") and Path(relative).suffix in {
+        ".js", ".html", ".css", ".json"
+    }
+    if findings and (
+        relative.endswith(".py") or relative.startswith("python_api/app/") or frontend_runtime
+    ):
         raise RuntimeError(f"Runtime source requires credential review before publication: {relative}")
     return sanitized, findings
 
@@ -234,7 +263,7 @@ def prepare(destination: Path):
         "change": "CR-012", "task": "T-025",
         "prepared_date": datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat(),
         "repository": REMOTE, "branch": BRANCH,
-        "scope": "Python API, source-derived rules, frozen provenance, tests, tools and project board. Original ASP and site assets are excluded.",
+        "scope": "Python API, reviewed standalone frontend, source-derived rules, frozen provenance, tests, tools and project board. Original ASP, legacy site assets, dependencies, builds and private settings are excluded.",
         "files": len(copied), "bytes": sum(item["bytes"] for item in copied),
         "asp_files": sum(item["path"].lower().endswith(".asp") for item in copied),
         "credential_values_stored_in_report": False,

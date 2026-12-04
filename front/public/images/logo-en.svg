@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 48" role="img" aria-label="woonari">
+  <defs>
+    <linearGradient id="rose" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8B5A62"/>
+      <stop offset="100%" stop-color="#A56B74"/>
+    </linearGradient>
+  </defs>
+  <text
+    x="0"
+    y="34"
+    fill="url(#rose)"
+    font-family="'Josefin Sans', 'Helvetica Neue', sans-serif"
+    font-size="30"
+    font-weight="400"
+    letter-spacing="0.22em"
+  >w</text>
+  <g transform="translate(28 18)">
+    <circle cx="12" cy="12" r="10.5" fill="none" stroke="#C49A5C" stroke-width="2"/>
+    <path d="M5 10.5c2.2-4.8 8.2-6.2 12-2.4" fill="none" stroke="#C49A5C" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="19.5" cy="4.5" r="1.4" fill="#D6B07A"/>
+  </g>
+  <text
+    x="56"
+    y="34"
+    fill="url(#rose)"
+    font-family="'Josefin Sans', 'Helvetica Neue', sans-serif"
+    font-size="30"
+    font-weight="400"
+    letter-spacing="0.22em"
+  >nari</text>
+</svg>

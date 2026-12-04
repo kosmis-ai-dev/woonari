@@ -1,7 +1,7 @@
 {
   "name": "Woonari · un API",
   "summary": "상용 원본 계산을 Python으로 전환하고 검증된 판정 근거를 AI로 문장화하는 독립 un API",
-  "stack": "Python 3.11+ / FastAPI / MySQL tb_manse / SQLite snapshot / Bedrock Claude",
+  "stack": "Python 3.11+ / FastAPI / MySQL tb_manse / SQLite snapshot / Bedrock Claude / front Vite",
   "commands": {
     "test": "cd python_api && .venv/bin/python -m pytest",
     "testOne": "cd python_api && .venv/bin/python -m pytest",
@@ -35,7 +35,7 @@
       "goal": "Woonari 전용 런타임·보드·GitHub·신규 AWS 계정 분리"
     }
   ],
-  "updatedAt": "2026-11-27",
+  "updatedAt": "2026-12-04",
   "history": [
     {
       "date": "2026-11-02",
@@ -348,6 +348,12 @@
       "text": "T043완료:회원사주GET/PUT/PATCH·추가1표·1425회귀/실DB스키마/모의회원패키지검증. 실소셜로그인은키설정후진행."
     },
     {
+      "date": "2026-11-26",
+      "by": "ai",
+      "change": "CR-024",
+      "text": "CR-024 기획 반영: F13 프론트 메인 랜딩·화면 목록·범위에 front/ 포함."
+    },
+    {
       "date": "2026-11-27",
       "by": "ai",
       "change": "CR-025",
@@ -358,6 +364,12 @@
       "by": "ai",
       "change": "CR-025",
       "text": "T-045 완료: Python .env 실제 설정29항목 이관, MySQL/AI계정 증명·1595회귀·62wheel·공식재기동·원장보존 검증. 소셜키는 추후 설정한다."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-026",
+      "text": "T-046 완료: 기존 마스코트를 Vite 자산으로 가져와 정적 빌드에 포함한다. 프론트 게시 범위를19개로 제한하고149개 도구 검증을 통과했다. API 연결·실제 도메인 배포는 수행하지 않았다."
     }
   ]
 }

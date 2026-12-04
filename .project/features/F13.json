@@ -1,0 +1,67 @@
+{
+  "id": "F13",
+  "name": "운아리 프론트 메인 랜딩",
+  "status": "done",
+  "summary": "API 미연결 모바일 퍼스트 메인 1페이지. 운아리/woonari 로고·마스코트·우선 서비스 17종 안내.",
+  "dependsOn": [],
+  "code": [
+    "front/public/index.html",
+    "front/public/css/style.css",
+    "front/public/js/main.js",
+    "front/public/js/brand.js",
+    "front/public/js/services.js",
+    "front/public/images/",
+    "front/vite.config.js",
+    "front/package.json",
+    "front/README.md",
+    "front/package-lock.json"
+  ],
+  "tasks": [
+    "T-044",
+    "T-046"
+  ],
+  "changes": [
+    "CR-024",
+    "CR-026"
+  ],
+  "spec": "## 개요\n`front/public/` Vite(vanilla) 모바일 퍼스트 메인 1페이지. API 호출 없음.\n\n## 브랜드\n- 한글: 운아리 (Gowun Dodum, 로즈 잉크)\n- 영문: woonari (Josefin Sans, 첫 o를 초승달 마크로 표기)\n- 구현: `public/js/brand.js` 워드마크 (헤더·히어로·푸터)\n- 마스코트: `public/images/mascot.png` — 헤더 칩, 히어로, 가이드, 준비중, 토스트, 푸터\n\n## 화면\n- 히어로: 브랜드 + 한 줄 소개 + CTA 2개 + 마스코트\n- 서비스: 4그룹·17종 버튼. 탭 시 마스코트 토스트로 준비중 안내\n- 로컬: `cd front && npm install && npm run dev` → http://127.0.0.1:5178\n\n## 우선 서비스 17종\n### un\nhumanorganizationmanagement, ddiluck, flowerluck, jewelryluck, meetluck, ourgrowthluck, preluck, studentluck, sweetluck\n### fortunes\ndaily, weekly, monthly, yearly, lifetime, wealth, love, biorhythm\n\n## CR-026 마스코트 빌드\n마스코트 원본은 front/public/images/mascot.png에 보존한다. main.js가 ../images/mascot.png를 모듈 자산으로 import하며, 모든 mascotImg 렌더링에서 Vite가 만든 같은 이미지 주소를 쓴다. npm run build는 dist/assets/mascot-*.png를 생성하며 원본과 동일한 바이트를 포함한다. 프론트는 API 호출 없이 기존 17종 버튼의 준비중 안내를 유지한다.\n\n## CR-026 검증\nnpm run build 성공. front/dist/assets/mascot-BALLjy-d.png 생성 및 원본과 동일한459446바이트·번들주소·HTML정적자산참조 검증. 실제 API 호출 추가0. 게시 경계129개 및 비밀값20개(총149개)+16subtests 통과, 관련 Ruff 통과. 명시한 프론트19파일 비밀값0·원본바이트 보존 확인. 실제 woonari.com 배포·DNS·클라우드 리소스·API/DB/AI 설정은 변경하지 않는다.\n",
+  "createdAt": "2026-11-26",
+  "updatedAt": "2026-12-04",
+  "history": [
+    {
+      "date": "2026-11-26",
+      "by": "ai",
+      "change": "CR-024",
+      "text": "신규 기능 초안 — API 미연결 메인 랜딩·로고·마스코트·서비스17종."
+    },
+    {
+      "date": "2026-11-26",
+      "by": "ai",
+      "change": "CR-024",
+      "text": "반영 완료: Vite 메인·로고·마스코트·서비스17·로컬실행."
+    },
+    {
+      "date": "2026-11-27",
+      "by": "ai",
+      "text": "구조 정리: 페이지 소스를 public/(css|js), 이미지를 public/images, 로컬 포트 5178 고정."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-026",
+      "text": "T-046 반영 예정: API 미연결 프론트의 마스코트 이미지 빌드 포함과 제한된 Git 게시를 보완한다."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-026",
+      "text": "T-046 현재 명세: 기존 이미지 자산 import와 제한된 프론트 게시를 반영한다."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-026",
+      "text": "T-046 완료: 마스코트 정적 빌드 포함 및 프론트19파일 명시 게시 경계 검증."
+    }
+  ]
+}

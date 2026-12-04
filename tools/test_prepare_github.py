@@ -104,6 +104,52 @@ def test_runtime_logic_is_never_silently_changed_by_credential_sanitization():
     assert publication_bytes(source, "python_api/tests/test_fixture.py") == (source, [])
 
 
+@pytest.mark.parametrize("relative", [
+    "front", "front/public/images", "front/public/images/mascot.png",
+    "front/public/js/main.js", "front/vite.config.js", "front/package-lock.json",
+])
+def test_reviewed_frontend_is_included(relative):
+    assert exclusion(ROOT / relative) is None
+
+
+@pytest.mark.parametrize("relative", [
+    "front/node_modules", "front/node_modules/vite/package.json", "front/dist",
+    "front/dist/index.html", "front/.env", "front/public/.env",
+    "front/public/images/../../.env", "front/public/images/other-project.png",
+    "front/public/js/legacy.asp", "front/public/images/raw.sql", "front/.local/key",
+    "front/public/images/secret.key", "front/../other-project/index.html",
+])
+def test_frontend_builds_dependencies_and_unreviewed_files_are_excluded(relative):
+    assert exclusion(ROOT / relative)
+
+
+def test_reviewed_frontend_asset_still_rejects_symlinks(tmp_path, monkeypatch):
+    monkeypatch.setattr(prepare_github, "ROOT", tmp_path)
+    target = tmp_path / "other-project.png"
+    target.write_bytes(b"synthetic unrelated asset")
+    link = tmp_path / "front/public/images/mascot.png"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(target)
+    assert "symlink" in exclusion(link)
+
+
+def test_frontend_directory_name_cannot_be_published_as_a_regular_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(prepare_github, "ROOT", tmp_path)
+    masquerading_file = tmp_path / "front/public/images"
+    masquerading_file.parent.mkdir(parents=True)
+    masquerading_file.write_text("synthetic unrelated content")
+    assert "not a directory" in exclusion(masquerading_file)
+
+
+@pytest.mark.parametrize("relative", [
+    "front/public/js/main.js", "front/public/index.html",
+    "front/public/css/style.css", "front/package.json",
+])
+def test_frontend_credentials_fail_before_runtime_source_is_changed(relative):
+    with pytest.raises(RuntimeError, match="credential review"):
+        publication_bytes(b'api_key = "synthetic-not-a-real-key"\n', relative)
+
+
 def test_test_fixtures_are_preserved_but_live_settings_are_redacted():
     fixture = b'api_key = "synthetic-fixture-value"\r\n'
     assert sanitize(fixture, "python_api/tests/test_fixture.py") == (fixture, [])

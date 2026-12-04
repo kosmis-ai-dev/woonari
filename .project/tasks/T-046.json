@@ -1,0 +1,47 @@
+{
+  "id": "T-046",
+  "title": "프론트 마스코트 정적 자산 빌드·게시 보완",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F05",
+    "F06",
+    "F13"
+  ],
+  "dependsOn": [
+    "T-044",
+    "T-045"
+  ],
+  "changes": [
+    "CR-026"
+  ],
+  "description": "기존 front/public/images/mascot.png를 Vite 모듈 자산으로 참조하여 정적 빌드에 누락 없이 포함한다. 프론트와 관련 보드/문서를 승인된 저장소에 게시할 수 있도록 범위를 제한해 게시 경계를 보완하고 API 연결은 추가하지 않는다.",
+  "acceptance": [
+    "마스코트 원본을 front/public/images/mascot.png에 보존하고 main.js에서 Vite 자산으로 참조한다.",
+    "npm run build 결과에 원본과 동일한 PNG가 포함되고 번들 참조가 실제 파일을 가리킨다.",
+    "프론트 API 호출 없이 기존 안내 화면 동작을 유지한다.",
+    "프론트 소스와 검토한 자산만 Git에 포함하고 node_modules/dist/비밀 설정/기존 원본 자료는 제외한다.",
+    "보드·현재 명세와 코드의 같은 커밋 및 전용 main push를 검증한다."
+  ],
+  "tests": [
+    "front: npm run build 및 자산 바이트/정적 응답 검증",
+    "tools/test_isolated_git.py",
+    "tools/test_prepare_github.py"
+  ],
+  "createdAt": "2026-12-04",
+  "updatedAt": "2026-12-04",
+  "history": [
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-026",
+      "text": "착수: 이미지 참조와 게시 경계를 최소 수정하고 빌드·격리 검증을 수행한다."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-026",
+      "text": "완료 — npm run build 성공. front/dist/assets/mascot-BALLjy-d.png 생성 및 원본과 동일한459446바이트·번들주소·HTML정적자산참조 검증. 실제 API 호출 추가0. 게시 경계129개 및 비밀값20개(총149개)+16subtests 통과, 관련 Ruff 통과. 명시한 프론트19파일 비밀값0·원본바이트 보존 확인. 실제 woonari.com 배포·DNS·클라우드 리소스·API/DB/AI 설정은 변경하지 않는다."
+    }
+  ]
+}
