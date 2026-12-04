@@ -1,0 +1,49 @@
+{
+  "id": "T-047",
+  "title": "프론트 S3·CloudFront·ACM·Route53 실제 배포",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F05",
+    "F06",
+    "F13",
+    "F14"
+  ],
+  "dependsOn": [
+    "T-046"
+  ],
+  "changes": [
+    "CR-027"
+  ],
+  "description": "API 미연결 프론트 빌드를 전용 AWS의 비공개 S3에 올리고 OAC로 연결한 CloudFront와 ACM HTTPS, 기존 Route53의 woonari.com 및 www 별칭으로 실제 공개한다. 계정/기존DNS/리소스를 검증하고 실행 설정과 재배포 절차를 보존한다.",
+  "acceptance": [
+    "전용AWS 계정/권한DNS/기존리소스 충돌 확인, 승인된서비스와리전만사용",
+    "프론트 빌드파일만비공개S3에 업로드하고 암호화·공개차단·버전관리·CloudFront OAC 적용",
+    "HTTPS인증서 발급과CloudFront 배포 후 실제도메인A/AAAA 별칭 연결",
+    "실제도메인HTTPS200·인증서·JS/CSS/마스코트 일치·HTTP리다이렉트 검증, S3직접공개거부",
+    "API·회원·DB·AI연결과다른프로젝트/기존메일DNS/조직IAM정책을변경하지않음",
+    "실제리소스상태는전용.local에보존하고재배포도구/명세/문서를전용main에게시"
+  ],
+  "tests": [
+    "npm run build",
+    "배포설정단위검증",
+    "AWS실제리소스보안·Route53/ACM/CloudFront상태확인",
+    "https://woonari.com 정적콘텐츠검증"
+  ],
+  "createdAt": "2026-12-04",
+  "updatedAt": "2026-12-04",
+  "history": [
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-027",
+      "text": "착수:프론트전용배포를준비하고원본DNS를백업한다."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-027",
+      "text": "완료 — 실제 전용 AWS의 비공개 S3 시드니 버킷·OAC·CloudFront·ACM us-east-1·Route53 A/AAAA 4별칭 연결 완료. 인증서 ISSUED/CloudFront Deployed/DNS INSYNC·원래 DNS 보존 확인. 두 도메인 HTTPS 정적 파일 5개의 200/SHA256/MIME·HTTP→HTTPS·S3 직접403 확인. 브라우저 https://woonari.com에서 마스코트6개·17버튼·준비중 토스트 확인. 빌드 성공·325테스트+16subtests/Ruff/compileall 통과. 데스크탑 부정 DNS 캐시는 권한NS 직접조회와 호스트 인증서 검증으로 처리하며 전역 DNS/TLS 설정은 변경하지 않았다. API·DB·AI 연결 없음."
+    }
+  ]
+}

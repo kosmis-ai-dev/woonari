@@ -18,13 +18,15 @@
   ],
   "tasks": [
     "T-044",
-    "T-046"
+    "T-046",
+    "T-047"
   ],
   "changes": [
     "CR-024",
-    "CR-026"
+    "CR-026",
+    "CR-027"
   ],
-  "spec": "## 개요\n`front/public/` Vite(vanilla) 모바일 퍼스트 메인 1페이지. API 호출 없음.\n\n## 브랜드\n- 한글: 운아리 (Gowun Dodum, 로즈 잉크)\n- 영문: woonari (Josefin Sans, 첫 o를 초승달 마크로 표기)\n- 구현: `public/js/brand.js` 워드마크 (헤더·히어로·푸터)\n- 마스코트: `public/images/mascot.png` — 헤더 칩, 히어로, 가이드, 준비중, 토스트, 푸터\n\n## 화면\n- 히어로: 브랜드 + 한 줄 소개 + CTA 2개 + 마스코트\n- 서비스: 4그룹·17종 버튼. 탭 시 마스코트 토스트로 준비중 안내\n- 로컬: `cd front && npm install && npm run dev` → http://127.0.0.1:5178\n\n## 우선 서비스 17종\n### un\nhumanorganizationmanagement, ddiluck, flowerluck, jewelryluck, meetluck, ourgrowthluck, preluck, studentluck, sweetluck\n### fortunes\ndaily, weekly, monthly, yearly, lifetime, wealth, love, biorhythm\n\n## CR-026 마스코트 빌드\n마스코트 원본은 front/public/images/mascot.png에 보존한다. main.js가 ../images/mascot.png를 모듈 자산으로 import하며, 모든 mascotImg 렌더링에서 Vite가 만든 같은 이미지 주소를 쓴다. npm run build는 dist/assets/mascot-*.png를 생성하며 원본과 동일한 바이트를 포함한다. 프론트는 API 호출 없이 기존 17종 버튼의 준비중 안내를 유지한다.\n\n## CR-026 검증\nnpm run build 성공. front/dist/assets/mascot-BALLjy-d.png 생성 및 원본과 동일한459446바이트·번들주소·HTML정적자산참조 검증. 실제 API 호출 추가0. 게시 경계129개 및 비밀값20개(총149개)+16subtests 통과, 관련 Ruff 통과. 명시한 프론트19파일 비밀값0·원본바이트 보존 확인. 실제 woonari.com 배포·DNS·클라우드 리소스·API/DB/AI 설정은 변경하지 않는다.\n",
+  "spec": "## 개요\n`front/public/` Vite(vanilla) 모바일 퍼스트 메인 1페이지. API 호출 없음.\n\n## 브랜드\n- 한글: 운아리 (Gowun Dodum, 로즈 잉크)\n- 영문: woonari (Josefin Sans, 첫 o를 초승달 마크로 표기)\n- 구현: `public/js/brand.js` 워드마크 (헤더·히어로·푸터)\n- 마스코트: `public/images/mascot.png` — 헤더 칩, 히어로, 가이드, 준비중, 토스트, 푸터\n\n## 화면\n- 히어로: 브랜드 + 한 줄 소개 + CTA 2개 + 마스코트\n- 서비스: 4그룹·17종 버튼. 탭 시 마스코트 토스트로 준비중 안내\n- 로컬: `cd front && npm install && npm run dev` → http://127.0.0.1:5178\n\n## 우선 서비스 17종\n### un\nhumanorganizationmanagement, ddiluck, flowerluck, jewelryluck, meetluck, ourgrowthluck, preluck, studentluck, sweetluck\n### fortunes\ndaily, weekly, monthly, yearly, lifetime, wealth, love, biorhythm\n\n## CR-026 마스코트 빌드\n마스코트 원본은 front/public/images/mascot.png에 보존한다. main.js가 ../images/mascot.png를 모듈 자산으로 import하며, 모든 mascotImg 렌더링에서 Vite가 만든 같은 이미지 주소를 쓴다. npm run build는 dist/assets/mascot-*.png를 생성하며 원본과 동일한 바이트를 포함한다. 프론트는 API 호출 없이 기존 17종 버튼의 준비중 안내를 유지한다.\n\n## CR-026 검증\nnpm run build 성공. front/dist/assets/mascot-BALLjy-d.png 생성 및 원본과 동일한459446바이트·번들주소·HTML정적자산참조 검증. 실제 API 호출 추가0. 게시 경계129개 및 비밀값20개(총149개)+16subtests 통과, 관련 Ruff 통과. 명시한 프론트19파일 비밀값0·원본바이트 보존 확인. 실제 woonari.com 배포·DNS·클라우드 리소스·API/DB/AI 설정은 변경하지 않는다.\n\n\n## CR-027 정적 호스팅\n같은front/dist빌드결과를S3/CloudFront의woonari.com과www에공개한다. API호출없는17종안내화면·마스코트를유지하며브라우저는정적HTML/JS/CSS/이미지만받는다. 실제도메인검증과운영절차는F14에서관리한다.\n\n## CR-027 실제 배포 검증\n실제 전용 AWS의 비공개 S3 시드니 버킷·OAC·CloudFront·ACM us-east-1·Route53 A/AAAA 4별칭 연결 완료. 인증서 ISSUED/CloudFront Deployed/DNS INSYNC·원래 DNS 보존 확인. 두 도메인 HTTPS 정적 파일 5개의 200/SHA256/MIME·HTTP→HTTPS·S3 직접403 확인. 브라우저 https://woonari.com에서 마스코트6개·17버튼·준비중 토스트 확인. 빌드 성공·325테스트+16subtests/Ruff/compileall 통과. 데스크탑 부정 DNS 캐시는 권한NS 직접조회와 호스트 인증서 검증으로 처리하며 전역 DNS/TLS 설정은 변경하지 않았다. API·DB·AI 연결 없음.\n",
   "createdAt": "2026-11-26",
   "updatedAt": "2026-12-04",
   "history": [
@@ -62,6 +64,24 @@
       "by": "ai",
       "change": "CR-026",
       "text": "T-046 완료: 마스코트 정적 빌드 포함 및 프론트19파일 명시 게시 경계 검증."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-027",
+      "text": "T-047 반영 예정: 프론트 실제 AWS 배포·도메인 연결과 재배포 절차."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-027",
+      "text": "T-047 현재 코드명세 갱신:CLI 실제배포/원본보호/캐시/도메인 검증과비공개상태경계를반영한다."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-027",
+      "text": "T-047 완료: 실제 정적 공개·보안·브라우저 검증 완료."
     }
   ]
 }

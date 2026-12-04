@@ -16,6 +16,7 @@ def main():
         print("Woonari 전용 실행기\n"
               "  ./woonari init                  프로젝트 전용 설정 생성\n"
               "  ./woonari start|stop|status     API(9090)·별도 대시보드 관리\n"
+              "  ./woonari front deploy|status  프론트 S3·CloudFront·도메인 배포/상태\n"
               "  ./woonari config show          계정 지정 상태(비밀값 제외)\n"
               "  ./woonari config migrate-api   기존 API 설정을 Python .env로 이관\n"
               "  ./woonari config set KEY VALUE dashboard_port, git.login/name/email, aws.account_id/region\n"
@@ -70,6 +71,16 @@ def main():
     if command in ("git", "gh"):
         from isolated_git import main as run
         return run([command, *rest])
+    if command == "front":
+        import subprocess
+
+        from project_context import ROOT, clean_env, fail
+        if rest not in (["deploy"], ["status"]):
+            fail("사용법: ./woonari front deploy|status")
+        return subprocess.run(
+            [str(ROOT / "python_api/.venv/bin/python"), "-I", str(ROOT / "tools/frontend_deploy.py"), *rest],
+            cwd=ROOT, env=clean_env(), check=False
+        ).returncode
     if command == "aws":
         from isolated_aws import main as run
         return run(rest)

@@ -27,6 +27,11 @@ Python 3.11 이상과 프로젝트 보드용 Node가 필요합니다. 준비된 
 `npm ci` 후 `npm run dev`로 실행하고, `npm run build`의 `dist/` 결과를 배포합니다.
 마스코트는 `front/public/images/mascot.png`에서 빌드 자산으로 가져와 배포 파일에도 포함합니다.
 
+실제 S3·CloudFront·HTTPS 도메인 배포는 `./woonari front deploy`, 저장된 배포 상태는
+`./woonari front status`로 확인합니다. [프론트 배포 안내](docs/frontend-deployment.md)를 따릅니다.
+
+공개 프론트: [woonari.com](https://woonari.com), [www.woonari.com](https://www.woonari.com).
+
 ## 운세 결과 보기
 
 Swagger 최상단 **서비스 운세 · AI 본문 제공**에 선별17종의 대표 API를 모았습니다. 현재 결과를 제공하는 항목만 표시합니다. [17종과 입력 조건](docs/service-offerings.md)을 확인하세요.

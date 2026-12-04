@@ -1,0 +1,45 @@
+{
+  "id": "CR-027",
+  "title": "S3·CloudFront 프론트 배포 및 woonari.com 연결",
+  "request": "S3에 버킷을 만들고 프런트 파일 배포하고 cloudfront를 해당 s3에 연결하는 작업을 진행하고 도메인 연결까지 완료해줘",
+  "summary": "API 미연결 프론트 빌드를 전용 AWS의 비공개 S3에 올리고 OAC로 연결한 CloudFront와 ACM HTTPS, 기존 Route53의 woonari.com 및 www 별칭으로 실제 공개한다. 계정/기존DNS/리소스를 검증하고 실행 설정과 재배포 절차를 보존한다.",
+  "status": "done",
+  "impact": {
+    "features": [
+      "F05",
+      "F06",
+      "F13",
+      "F14"
+    ],
+    "verifyFeatures": [],
+    "tasksAdded": [
+      "T-047"
+    ],
+    "tasksReworked": [],
+    "tasksUpdated": [],
+    "tasksVerify": [],
+    "planChanged": true
+  },
+  "createdAt": "2026-12-04",
+  "updatedAt": "2026-12-04",
+  "history": [
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-027",
+      "text": "사용자가 S3 생성·프론트 업로드·CloudFront·도메인 연결을 명시 승인했다. API는 계속 연결하지 않는다."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-027",
+      "text": "사전 확인: 전용 AWS 계정과 실제 권한NS가 같은 기존 public zone 확인, 웹A/AAAA 없음. S3는 허용된ap-southeast-2, ACM은CloudFront 요구us-east-1. 지역 외 CloudFormation은 조직정책에 거부되어 허용된 AWS CLI 서비스 API로 구성한다."
+    },
+    {
+      "date": "2026-12-04",
+      "by": "ai",
+      "change": "CR-027",
+      "text": "완료 — 실제 전용 AWS의 비공개 S3 시드니 버킷·OAC·CloudFront·ACM us-east-1·Route53 A/AAAA 4별칭 연결 완료. 인증서 ISSUED/CloudFront Deployed/DNS INSYNC·원래 DNS 보존 확인. 두 도메인 HTTPS 정적 파일 5개의 200/SHA256/MIME·HTTP→HTTPS·S3 직접403 확인. 브라우저 https://woonari.com에서 마스코트6개·17버튼·준비중 토스트 확인. 빌드 성공·325테스트+16subtests/Ruff/compileall 통과. 데스크탑 부정 DNS 캐시는 권한NS 직접조회와 호스트 인증서 검증으로 처리하며 전역 DNS/TLS 설정은 변경하지 않았다. API·DB·AI 연결 없음."
+    }
+  ]
+}

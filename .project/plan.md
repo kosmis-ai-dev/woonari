@@ -20,7 +20,7 @@ ASP 운세 규칙을 추출하고 원본 MSSQL 없이 Python API와 AI 해석 �
 로컬 API 호출자와 신규 소셜 회원. 기존 운세는 선택적 X-API-Key, 회원 정보·로그아웃은 자체 Bearer 인증이다.
 
 ## 기능 요약
-F01 SQL기반 만세력 / F02 분석 / F03 AI 해석 / F04 API / F05 GitHub / F06 독립 실행·계정 / F07 MySQL 연결 / F08 DB적재 / F09 추가전환 / F10 Python전용작업본 / F11 판정자료복원 / F12 소셜로그인·회원세션 / F13 프론트 메인 랜딩
+F01 SQL기반 만세력 / F02 분석 / F03 AI 해석 / F04 API / F05 GitHub / F06 독립 실행·계정 / F07 MySQL 연결 / F08 DB적재 / F09 추가전환 / F10 Python전용작업본 / F11 판정자료복원 / F12 소셜로그인·회원세션 / F13 프론트 메인 랜딩 / F14 프론트 AWS 호스팅·도메인
 
 ## 화면 목록
 /docs OpenAPI
@@ -165,3 +165,6 @@ OAuth2 인증코드 방식의3사 로그인을 추가한다. 전용DB 신규회�
 소셜뿐 아니라 API/AI 모델·Bedrock 장기 키·고정 AI 계정·DB 접속값·영속 상태 경로를 Python Settings와 비공개 python_api/.env로 통일한다. 공식 실행은 상속된 다른 프로젝트 변수를 제거하고 직접 Python 실행과 같은 부트스트랩을 사용한다. 기존 .local 원본/관리용 Git·AWS 계정/AI 일일 원장은 보존한다. 명시 이관 도구가 기존 Secret의 DB 값을 가져오며 API 런타임은 Secrets Manager/CLI 없이 Python 설정으로 연결한다.
 운영은 HTTPS·소셜키·명시 MySQL·패키지 외부 영속 상태 경로를 검증하고 실패 시 시작을 중단한다. 비밀 설정을 코드/Git/wheel에 포함하지 않으며 배포 환경에 별도 공급한다.
 2026-11-27 · CR-025 · 사용자 추가 요청에 따라 기존 실제 설정값을 Python 환경설정으로 옮긴다. 실제 운영 서버 배포/소셜 로그인은 별도 검증하며 모델 테스트 호출 없이 계정/DB 연결을 확인한다.
+
+## CR-027 프론트 실제 공개
+2026-12-04 · 사용자 승인: S3 버킷에 front/dist만 배포하고 CloudFront·ACM·기존Route53으로 woonari.com과www를 HTTPS 연결한다. S3는 조직정책에 허용된시드니, 인증서는CloudFront전용us-east-1을 사용한다. API·DB·AI는 연결하지 않고 별도기존계정경계를 유지한다. 실행상태는.local/woonari/deploy에 보존한다.

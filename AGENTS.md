@@ -33,6 +33,7 @@
 - API 미연결 프론트는 `front/`의 Vite 정적 페이지다. 로컬 전용 포트는 5178이며 API 9090·보드18101을 변경하지 않는다.
 - 마스코트는 `front/public/images/mascot.png`를 모듈 자산으로 가져와 빌드에 포함한다. 배포 결과는 `front/dist/`이며 소스·검토한 이미지·잠금파일만 Git에 게시하고 `node_modules/`·`dist/`·비밀 설정은 제외한다.
 - CR-026 사용자 승인에 따라 검토한 프론트 파일을 같은 전용 저장소에 게시할 수 있다. ASP 원본·과거 사이트 자산·임의 새 프론트 파일을 자동 허용하지 않으며 게시 도구의 명시 목록을 유지한다.
+- CR-027 사용자 승인에 따라 실제 정적 배포는 `./woonari front deploy|status`로 관리한다. 전용 AWS의 비공개 S3(ap-southeast-2)·CloudFront OAC·ACM(us-east-1)·기존 Route53의 `woonari.com`/`www.woonari.com`만 연결하고 API는 연결하지 않는다. 실제 리소스 기록과 원래 DNS는 `.local/woonari/deploy/`에 보존한다. 재배포는 이전 해시 자산·버전을 삭제하지 않는다.
 
 <!-- proj-kit:start -->
 ## 프로젝트 보드 (.project) 규칙
