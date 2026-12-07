@@ -344,6 +344,7 @@ def analyze(kind: FortuneKind, request: FortuneRequest) -> Analysis:
             )
         ]
     return Analysis(
+        reader_gender=request.birth.gender,
         kind=kind,
         target_date=request.target_date,
         period_start=start,

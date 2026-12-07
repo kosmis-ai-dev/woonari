@@ -1,4 +1,4 @@
-/** CR-028 / T-049: public result values are text, never executable HTML. */
+/** CR-031 / T-052: public readings and encouragement are text, never HTML. */
 
 const LABELS = {
   year: "연도", month: "월", day: "일", hour: "시", minute: "분",
@@ -91,6 +91,16 @@ export function renderFortuneResult(data, service, document = globalThis.documen
       for (const item of interpretation.practical_advice) list.append(node(document, "li", "", item));
       advice.append(list);
       article.append(advice);
+    }
+    const encouragement = interpretation.encouragement;
+    if (typeof encouragement?.message === "string" && encouragement.message.trim()
+      && typeof encouragement?.alternative === "string" && encouragement.alternative.trim()) {
+      const comfort = node(document, "section", "reading-encouragement");
+      comfort.append(node(document, "h4", "", "마음에 전하는 한마디"));
+      comfort.append(node(document, "p", "reading-text", encouragement.message));
+      comfort.append(node(document, "h5", "encouragement-alternative-title", "부담될 때는 이렇게 해보세요"));
+      comfort.append(node(document, "p", "reading-text", encouragement.alternative));
+      article.append(comfort);
     }
   } else if (typeof data.content === "string" && data.content) {
     article.append(node(document, "p", "reading-text", data.content));

@@ -28,10 +28,16 @@ class PublicInterpretationSection(Model):
     text: str
 
 
+class Encouragement(Model):
+    message: str = Field(min_length=1, description="마음을 다독이는 짧은 말입니다.")
+    alternative: str = Field(min_length=1, description="부담이 적은 작은 실천 대안입니다.")
+
+
 class PublicInterpretation(Model):
     summary: str
     sections: list[PublicInterpretationSection]
     practical_advice: list[str]
+    encouragement: Encouragement
 
 
 class CalculationResult(Model):
@@ -53,6 +59,6 @@ class FortuneResult(Model):
 
 
 class PublicFortuneResponse(Model):
-    content: str | None = Field(default=None, description="생성된 운세 본문입니다. 계산만 요청하면 null입니다.")
+    content: str | None = Field(default=None, description="쉬운 말로 작성한 운세와 실천 조언·위로·작은 대안입니다. 계산만 요청하면 null입니다.")
     interpretation: PublicInterpretation | None = None
     result: FortuneResult

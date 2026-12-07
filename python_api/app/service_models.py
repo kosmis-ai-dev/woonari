@@ -1,6 +1,7 @@
 """CR-012: inputs and results for individually ported commercial services."""
 
 from datetime import date
+from typing import Literal
 
 from pydantic import Field, JsonValue, model_validator
 
@@ -25,6 +26,7 @@ class ServiceRequest(Model):
 
 
 class ServiceAnalysis(Model):
+    reader_gender: Literal["male", "female"] | None = Field(default=None, exclude=True)
     service_id: str
     kind: str
     title: str

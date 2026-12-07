@@ -113,6 +113,17 @@ def _births(request: ServiceRequest, metadata: dict, module=None, service_id="")
     return saju, partner
 
 
+def _reader_gender(request: ServiceRequest) -> str | None:
+    if request.birth is not None:
+        return request.birth.gender
+    # Only explicitly entered reader values choose a tone. Never infer from
+    # a partner, a service's calculation defaults, names or appearance.
+    choices = {"male": "male", "female": "female", "남": "male", "여": "female"}
+    genders = {choices[value] for key in ("gender", "sex")
+               if isinstance(value := request.parameters.get(key), str) and value in choices}
+    return next(iter(genders)) if len(genders) == 1 else None
+
+
 def _existing(item: dict, request: ServiceRequest) -> ServiceAnalysis:
     if request.birth is None:
         raise DomainError("missing_birth", "이 서비스에는 birth 생년월일시 입력이 필요합니다.")
@@ -129,6 +140,7 @@ def _existing(item: dict, request: ServiceRequest) -> ServiceAnalysis:
     result = analyze(FortuneKind(item["api_kind"]), legacy)
     return ServiceAnalysis(
         **result.model_dump(), service_id=item["id"],
+        reader_gender=_reader_gender(request),
         title="연간 운세 · 사주 기반 AI 해석" if item.get("api_kind") == "yearly" else item["original_name"],
     )
 
@@ -147,6 +159,7 @@ def analyze_service(service_id: str, request: ServiceRequest) -> ServiceAnalysis
             for issue in item["issues"] if issue["code"] != "python_not_ported"
         ] or ["이 항목은 결과 계산 코드가 없는 묶음·참조 항목입니다."]
         return ServiceAnalysis(
+            reader_gender=_reader_gender(request),
             service_id=service_id, kind=service_id, title=item["original_name"],
             target_date=request.target_date, period_start=request.target_date,
             period_end=request.target_date, source_file=source,
@@ -197,6 +210,7 @@ def analyze_service(service_id: str, request: ServiceRequest) -> ServiceAnalysis
     if not unresolved and not targets and not calculation_only:
         unresolved = ["이 분기의 원본 해석 출력 계약이 확정되지 않았습니다."]
     return ServiceAnalysis(
+        reader_gender=_reader_gender(request),
         service_id=service_id, kind=service_id, title=item["original_name"],
         target_date=request.target_date,
         period_start=decision.get("period_start", request.target_date),

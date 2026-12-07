@@ -11,6 +11,7 @@ from typing import Any
 
 from app.errors import DomainError
 from app.models import Analysis, Interpretation, SajuResult
+from app.narrative_style import encouragement_for, readable_topic, validate_plain_language
 from app.public_models import (
     CalculationResult,
     FortuneResult,
@@ -120,7 +121,9 @@ def saju_result(value: SajuResult) -> PublicSajuResult:
     )
 
 
-def _interpretation(value: Interpretation | None) -> PublicInterpretation | None:
+def _interpretation(
+    value: Interpretation | None, analysis: Analysis | ServiceAnalysis
+) -> PublicInterpretation | None:
     if value is None:
         return None
     prose = [value.summary, *value.practical_advice]
@@ -128,16 +131,19 @@ def _interpretation(value: Interpretation | None) -> PublicInterpretation | None
     if any(_PROSE_INTERNAL_TEXT.search(text) for text in prose):
         # Do not silently alter a validated interpretation or return developer text.
         raise DomainError("invalid_interpretation", "운세 본문을 생성하지 못했습니다.", 502)
+    validate_plain_language(value)
     return PublicInterpretation(
         summary=value.summary,
         sections=[
             {
-                "topic": f"항목별 풀이 {index}" if _INTERNAL_TEXT.search(section.topic) else section.topic,
+                "topic": f"항목별 풀이 {index}" if _INTERNAL_TEXT.search(section.topic)
+                else readable_topic(section.topic, index),
                 "text": section.text
             }
             for index, section in enumerate(value.sections, 1)
         ],
-        practical_advice=value.practical_advice
+        practical_advice=value.practical_advice,
+        encouragement=encouragement_for(analysis)
     )
 
 
@@ -159,12 +165,17 @@ def _response(
             if _INTERNAL_TEXT.search(topic):
                 topic = "계산 결과"
             calculations.append(CalculationResult(topic=topic, values=values))
-    public_interpretation = _interpretation(interpretation)
+    public_interpretation = _interpretation(interpretation, analysis)
     content = None
     if public_interpretation is not None:
         paragraphs = [public_interpretation.summary]
         paragraphs.extend(f"{section.topic}\n{section.text}" for section in public_interpretation.sections)
         paragraphs.append("실천 조언\n" + "\n".join(f"- {item}" for item in public_interpretation.practical_advice))
+        support = public_interpretation.encouragement
+        paragraphs.append(
+            "마음에 전하는 한마디\n" + support.message
+            + "\n부담될 때는 이렇게 해보세요\n" + support.alternative
+        )
         content = "\n\n".join(paragraphs)
     return PublicFortuneResponse(
         content=content,

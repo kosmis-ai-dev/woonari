@@ -59,6 +59,7 @@ def analyze_yearly(request: FortuneRequest, saju: SajuResult, natal: list[Eviden
         for key, topic in TOPICS
     ]
     return Analysis(
+        reader_gender=request.birth.gender,
         kind=FortuneKind.yearly, target_date=request.target_date,
         period_start=date(year, 1, 1), period_end=date(year, 12, 31),
         saju=saju, scores=[], evidence=[*natal, annual], method=METHOD,

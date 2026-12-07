@@ -46,7 +46,10 @@
     "python_api/app/public_results.py",
     "python_api/app/public_catalog.py",
     "python_api/app/public_errors.py",
-    "python_api/tests/test_public_api.py"
+    "python_api/tests/test_public_api.py",
+    "python_api/app/narrative_style.py",
+    "python_api/tests/test_narrative_style.py",
+    "python_api/tests/test_reader_style_pipeline.py"
   ],
   "tasks": [
     "T-003",
@@ -65,7 +68,8 @@
     "T-039",
     "T-041",
     "T-048",
-    "T-051"
+    "T-051",
+    "T-052"
   ],
   "changes": [
     "CR-001",
@@ -80,9 +84,10 @@
     "CR-019",
     "CR-021",
     "CR-028",
-    "CR-030"
+    "CR-030",
+    "CR-031"
   ],
-  "spec": "## AI 해석\n공유 Interpreter 경계로 Bedrock Claude 또는 프로젝트설정 OpenAI를 사용한다. 공용 키·기존프로젝트의 AI 설정을 사용하지 않는다. Bedrock API장기키는 승인된별도AI계정으로 검증하며 DB계정과 분리한다. 전송시도는KST일100회상한 공유SQLite원장으로 원자적예약하고 전송후실패도 차감하며 자동재시도하지않는다.\nPython이 결정한사주/점수/기간/narrative_contract·evidence를 모델에 전달한다. 고정된항목·제목·근거참조·본문을검증하고근거없는사건/수치/신살/대운을 생성하지않는다. 검증된사전원문은전통상징풀이로만사용한다. 일반조언/사주기반해석/사전근거/연간범위를 구분한다. 연간7항목과natal/annual-context를필수로검증하고별점·점수포함은502 ai_unrequested_rating이다.\n## CR-021 사용자 본문\n프롬프트버전fortune-ko-v8-public-results는본문에운세·생활조언만쓰도록하고ASP/이식/출처파일/DB표/구현상태를금지한다. 내부계산/AI근거계약은변경하지않는다. 공개 interpretation은summary/sections[{topic,text}]/practical_advice만반환하고target_id/evidence_ids는제거한다. 기술적계약제목은항목별풀이로표시하며공개제목으로content를렌더한다. 생성문장에실제출처/개발용식별자가남으면502로차단하며본문을임의재작성하지않는다. 모의AI회귀로본문/계산불변·무차감을검증하고이번작업의실제모델호출은없다.\n\n## CR-021 검증\n전체 Python API1244개·게시/비밀값25개·Ruff·compileall 통과. 공식MySQL81경로/공개목록67/선정17, 실제75계산POST200·사주200·삭제진단GET4건404·미준비503·AI사용량차이0 확인. 첫 전체DB점검은30초클라이언트대기를초과했으나90초제한의경로별재검증은75개모두성공했다. 54런타임파일wheel소스바이트동일/독립추출2027연간200·79경로검증. 실제모델호출없음.\n## CR-028 현재 실행 범위\nLambda 운세 API는 F15의 계정·네트워크·공유 DynamoDB 한도로 실행하며 공개 프론트17종 입력/결과는 F16을 따른다. 클라우드 소셜/회원 경로는 비활성이고 로컬의 기존 인증 경로는 유지한다. 기존 SQLite 원장을 보존해 사용량을 감소 없이 이관한다.\n\n## CR-030 한글 표시\n사용자에게 보이는 서비스명·제목·버튼·오류·Swagger·응답 안내·AI 지침·현재 문서는 운세로 통일한다. 카탈로그는 원본 한글 이름을 런타임 표시로 복원하며 동결 자료는 수정하지 않는다. /v1/un/... 등 호출 주소·ID·필드·계산 규칙과 localhost9090/운영HTTPS 분리는 유지한다.\n",
+  "spec": "## AI 해석\n공유 Interpreter 경계로 Bedrock Claude 또는 프로젝트설정 OpenAI를 사용한다. 공용 키·기존프로젝트의 AI 설정을 사용하지 않는다. Bedrock API장기키는 승인된별도AI계정으로 검증하며 DB계정과 분리한다. 전송시도는KST일100회상한 공유SQLite원장으로 원자적예약하고 전송후실패도 차감하며 자동재시도하지않는다.\nPython이 결정한사주/점수/기간/narrative_contract·evidence를 모델에 전달한다. 고정된항목·제목·근거참조·본문을검증하고근거없는사건/수치/신살/대운을 생성하지않는다. 검증된사전원문은전통상징풀이로만사용한다. 일반조언/사주기반해석/사전근거/연간범위를 구분한다. 연간7항목과natal/annual-context를필수로검증하고별점·점수포함은502 ai_unrequested_rating이다.\n## CR-021 사용자 본문\n프롬프트버전fortune-ko-v8-public-results는본문에운세·생활조언만쓰도록하고ASP/이식/출처파일/DB표/구현상태를금지한다. 내부계산/AI근거계약은변경하지않는다. 공개 interpretation은summary/sections[{topic,text}]/practical_advice만반환하고target_id/evidence_ids는제거한다. 기술적계약제목은항목별풀이로표시하며공개제목으로content를렌더한다. 생성문장에실제출처/개발용식별자가남으면502로차단하며본문을임의재작성하지않는다. 모의AI회귀로본문/계산불변·무차감을검증하고이번작업의실제모델호출은없다.\n\n## CR-021 검증\n전체 Python API1244개·게시/비밀값25개·Ruff·compileall 통과. 공식MySQL81경로/공개목록67/선정17, 실제75계산POST200·사주200·삭제진단GET4건404·미준비503·AI사용량차이0 확인. 첫 전체DB점검은30초클라이언트대기를초과했으나90초제한의경로별재검증은75개모두성공했다. 54런타임파일wheel소스바이트동일/독립추출2027연간200·79경로검증. 실제모델호출없음.\n## CR-028 현재 실행 범위\nLambda 운세 API는 F15의 계정·네트워크·공유 DynamoDB 한도로 실행하며 공개 프론트17종 입력/결과는 F16을 따른다. 클라우드 소셜/회원 경로는 비활성이고 로컬의 기존 인증 경로는 유지한다. 기존 SQLite 원장을 보존해 사용량을 감소 없이 이관한다.\n\n## CR-030 한글 표시\n사용자에게 보이는 서비스명·제목·버튼·오류·Swagger·응답 안내·AI 지침·현재 문서는 운세로 통일한다. 카탈로그는 원본 한글 이름을 런타임 표시로 복원하며 동결 자료는 수정하지 않는다. /v1/un/... 등 호출 주소·ID·필드·계산 규칙과 localhost9090/운영HTTPS 분리는 유지한다.\n\n## CR-031 쉬운 풀이와 위로\n모델 입력에는 기존 판정 근거와 말투 정책만 전달한다. 입력 성별에 따른 이번 추가 동작은 말투 선택이며 계산·능력·역할·미래 판정을 추가하지 않는다. 내부 reader_gender는 직렬화에서 제외한다. 남성은 작은 실행을 권하는 존댓말, 여성은 부드러운 해요체, 성별 없는 서비스는 중립을 사용한다.\n본문은 전문용어/한자 대신 직접 이해할 생활 상황·선택지를 설명한다. 사주 이론·에너지의 추상 설명을 피하며 전문가 어휘와 한자는 출력 전에 검증한다. 일상 표현을 잘못 차단하지 않도록 어휘 경계를 구분하고 실패 시502 ai_jargon_detected, 추가 모델 재호출은 하지 않는다. 기존 target/evidence 검증과 연간 무점수 정책을 유지한다.\n정상 AI 결과의 interpretation.encouragement는 message/alternative 두 필수 문구를 갖고 content에도 모두 포함한다. 화면은 안전한 텍스트로 위로 카드와 작은 대안을 표시한다. 계산전용·오류 응답에 위로를 만들어 성공처럼 보여주지 않는다. 선택 가능한 원본 계산 상세·localhost9090/운영HTTPS 분리·일일100회 공유를 유지한다.\n",
   "createdAt": "2026-11-02",
   "updatedAt": "2026-12-07",
   "history": [
@@ -321,6 +326,18 @@
       "by": "ai",
       "change": "CR-030",
       "text": "T-051 완료: 한글 운세 표시와 로컬·공개 API/브라우저 검증, Lambda·프론트 배포 반영."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-031",
+      "text": "AI 일상어·전문용어 검증·성별별 말투와 위로/대안 응답·화면 반영."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-031",
+      "text": "T-052 완료: 일상어 운세·요청 성별별 말투·위로/대안, 실제 남녀 생성과 로컬/운영 검증·배포."
     }
   ]
 }

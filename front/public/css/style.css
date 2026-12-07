@@ -708,6 +708,7 @@ body:has(.fortune-dialog[open]) {
 
 .reading-section h4,
 .reading-advice h4,
+.reading-encouragement h4,
 .result-calculation h4,
 .result-saju h4 {
   margin: 0 0 9px;
@@ -732,6 +733,20 @@ body:has(.fortune-dialog[open]) {
   padding-left: 20px;
   margin: 0;
   line-height: 1.8;
+}
+
+.reading-encouragement {
+  margin: 22px 0;
+  padding: 18px;
+  border: 1px solid #e6c9c7;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #fff4ed, #fff0f4);
+}
+
+.encouragement-alternative-title {
+  margin: 16px 0 6px;
+  font-size: 0.9rem;
+  line-height: 1.6;
 }
 
 .reading-details {

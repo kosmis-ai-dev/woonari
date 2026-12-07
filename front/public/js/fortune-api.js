@@ -23,6 +23,9 @@ export class FortuneApiError extends Error {
 
 function publicError(response, data) {
   const code = typeof data?.error?.code === "string" ? data.error.code : "request_failed";
+  if (code === "ai_jargon_detected") {
+    return new FortuneApiError("편하게 읽을 수 있는 풀이를 완성하지 못했어요. 잠시 후 다시 요청해 주세요.", code, response.status);
+  }
   if (code === "ai_daily_limit_reached") {
     return new FortuneApiError(
       "오늘 준비한 풀이 이용량을 모두 사용했어요. 한국시간 자정 이후 다시 이용해 주세요.",

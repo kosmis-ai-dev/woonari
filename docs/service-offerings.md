@@ -26,6 +26,8 @@
 
 첫 번째 예시는 `include_ai=true`로 AI 본문을 생성합니다. `content`에서 결과 글을 읽고 `interpretation.summary`, `interpretation.sections`의 `topic`·`text`, `interpretation.practical_advice`에서 구조화된 해석을 확인합니다. `result`에는 해당 운세의 계산 결과가 담깁니다.
 
+AI 본문은 한자·명리 전문용어 없이 쉽게 설명합니다. `interpretation.encouragement.message`의 격려와 `alternative`의 작은 대안을 항상 함께 제공하며 `content`에도 포함합니다. 계산 근거·성별별 말투·본문 검사 범위는 [운세 설명 안내](reading-style.md)를 참고하세요.
+
 두 번째 예시는 `include_ai=false`로 AI 호출·차감 없이 `result`만 반환합니다. 응답에 출처·개발 상태·내부 검증 계약은 포함하지 않습니다. AI 본문 요청은 한국시간 일일 최대 100회의 공통 한도를 사용합니다.
 
 - 서로를 성장시키는 비결: `birth`와 `partner`를 모두 입력합니다.

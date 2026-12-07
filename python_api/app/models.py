@@ -208,6 +208,7 @@ class NarrativeTarget(Model):
 
 
 class Analysis(Model):
+    reader_gender: Literal["male", "female"] | None = Field(default=None, exclude=True)
     kind: FortuneKind
     target_date: date
     period_start: date

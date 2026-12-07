@@ -10,9 +10,10 @@
   ],
   "tasks": [
     "T-048",
-    "T-051"
+    "T-051",
+    "T-052"
   ],
-  "spec": "## 실행·배포\nPython3.13 x86_64 Lambda/Mangum ZIP, 메모리1024MiB·timeout110초·임시저장512MiB. app.lambda_handler.handler가 전용 계정·함수·실행리전을 검증한 뒤 임시 역할 인증으로 DynamoDB에 연결한다. 환경설정·키는 ZIP에서 제외하고 비공개 Lambda 환경변수로 공급한다. 비공개 암호화·버전관리 S3에 SHA256 객체 키로 패키지를 보관한다.\n## 네트워크·도메인\n기존 Sydney private subnet 두 AZ에서 실행한다. 전용 Lambda 그룹→기존 MySQL3306, 전용 endpoint 그룹443, Bedrock control/runtime interface endpoint와 DynamoDB gateway를 사용한다. 기존 DB 규칙을 보존한다. AWS_IAM Function URL은 정확한 CloudFront 배포 ARN의 InvokeFunctionUrl·InvokeFunction 두 권한만 허용한다. api.woonari.com·ACM us-east-1·별도 CloudFront OAC·캐시 비활성·전체 HTTP 메서드·origin120초를 사용한다.\n## 응답·한도\n기존67종 카탈로그와 운세·사주 계산 계약을 유지한다. 클라우드는 키 미설정 소셜/회원 경로를 비활성화해81개 OpenAPI 경로를 제공한다. 로컬 기본 인증 경로는 유지한다. 로컬과 클라우드는 같은 DynamoDB 원장으로 한국시간 최대100회 시도를 공유하고 기존 SQLite·마커·사용량을 보존해 최소 기존수 이상으로 이관한다. 실패 시 SQLite 대체·모델 자동 재호출·사용량 환급을 하지 않는다.\n## 프론트·보안\nwoonari.com/www HTTPS와 localhost/127.0.0.1:5178만 CORS 허용한다. POST/PUT JSON 본문 SHA256을 프론트와 Swagger에서 생성한다. API·배포 도구는 전용 CLI만 사용하며 실행 역할은 전용 DDB Get/Update·자기 로그·서비스 ENI 관리로 제한하고 함수 코드의 ENI 관리를 명시 차단한다. 로그 보존14일.\n\n## 검증\n공개 API24개 검사 통과: 17종 계산200·CORS·공유원장·익명 원본URL403. /docs200과 SHA256 interceptor, OpenAPI81경로 확인. Lambda와 브라우저에서 각각2027년 AI본문1회 생성 성공. 권한 DNS를 이용하는 점검용 요청은 원래 호스트/SNI/TLS 검증을 유지하며 시스템 DNS를 변경하지 않는다.\n\n## CR-030 한글 표시\n사용자에게 보이는 서비스명·제목·버튼·오류·Swagger·응답 안내·AI 지침·현재 문서는 운세로 통일한다. 카탈로그는 원본 한글 이름을 런타임 표시로 복원하며 동결 자료는 수정하지 않는다. /v1/un/... 등 호출 주소·ID·필드·계산 규칙과 localhost9090/운영HTTPS 분리는 유지한다.\n",
+  "spec": "## 실행·배포\nPython3.13 x86_64 Lambda/Mangum ZIP, 메모리1024MiB·timeout110초·임시저장512MiB. app.lambda_handler.handler가 전용 계정·함수·실행리전을 검증한 뒤 임시 역할 인증으로 DynamoDB에 연결한다. 환경설정·키는 ZIP에서 제외하고 비공개 Lambda 환경변수로 공급한다. 비공개 암호화·버전관리 S3에 SHA256 객체 키로 패키지를 보관한다.\n## 네트워크·도메인\n기존 Sydney private subnet 두 AZ에서 실행한다. 전용 Lambda 그룹→기존 MySQL3306, 전용 endpoint 그룹443, Bedrock control/runtime interface endpoint와 DynamoDB gateway를 사용한다. 기존 DB 규칙을 보존한다. AWS_IAM Function URL은 정확한 CloudFront 배포 ARN의 InvokeFunctionUrl·InvokeFunction 두 권한만 허용한다. api.woonari.com·ACM us-east-1·별도 CloudFront OAC·캐시 비활성·전체 HTTP 메서드·origin120초를 사용한다.\n## 응답·한도\n기존67종 카탈로그와 운세·사주 계산 계약을 유지한다. 클라우드는 키 미설정 소셜/회원 경로를 비활성화해81개 OpenAPI 경로를 제공한다. 로컬 기본 인증 경로는 유지한다. 로컬과 클라우드는 같은 DynamoDB 원장으로 한국시간 최대100회 시도를 공유하고 기존 SQLite·마커·사용량을 보존해 최소 기존수 이상으로 이관한다. 실패 시 SQLite 대체·모델 자동 재호출·사용량 환급을 하지 않는다.\n## 프론트·보안\nwoonari.com/www HTTPS와 localhost/127.0.0.1:5178만 CORS 허용한다. POST/PUT JSON 본문 SHA256을 프론트와 Swagger에서 생성한다. API·배포 도구는 전용 CLI만 사용하며 실행 역할은 전용 DDB Get/Update·자기 로그·서비스 ENI 관리로 제한하고 함수 코드의 ENI 관리를 명시 차단한다. 로그 보존14일.\n\n## 검증\n공개 API24개 검사 통과: 17종 계산200·CORS·공유원장·익명 원본URL403. /docs200과 SHA256 interceptor, OpenAPI81경로 확인. Lambda와 브라우저에서 각각2027년 AI본문1회 생성 성공. 권한 DNS를 이용하는 점검용 요청은 원래 호스트/SNI/TLS 검증을 유지하며 시스템 DNS를 변경하지 않는다.\n\n## CR-030 한글 표시\n사용자에게 보이는 서비스명·제목·버튼·오류·Swagger·응답 안내·AI 지침·현재 문서는 운세로 통일한다. 카탈로그는 원본 한글 이름을 런타임 표시로 복원하며 동결 자료는 수정하지 않는다. /v1/un/... 등 호출 주소·ID·필드·계산 규칙과 localhost9090/운영HTTPS 분리는 유지한다.\n\n## CR-031 쉬운 풀이와 위로\n모델 입력에는 기존 판정 근거와 말투 정책만 전달한다. 입력 성별에 따른 이번 추가 동작은 말투 선택이며 계산·능력·역할·미래 판정을 추가하지 않는다. 내부 reader_gender는 직렬화에서 제외한다. 남성은 작은 실행을 권하는 존댓말, 여성은 부드러운 해요체, 성별 없는 서비스는 중립을 사용한다.\n본문은 전문용어/한자 대신 직접 이해할 생활 상황·선택지를 설명한다. 사주 이론·에너지의 추상 설명을 피하며 전문가 어휘와 한자는 출력 전에 검증한다. 일상 표현을 잘못 차단하지 않도록 어휘 경계를 구분하고 실패 시502 ai_jargon_detected, 추가 모델 재호출은 하지 않는다. 기존 target/evidence 검증과 연간 무점수 정책을 유지한다.\n정상 AI 결과의 interpretation.encouragement는 message/alternative 두 필수 문구를 갖고 content에도 모두 포함한다. 화면은 안전한 텍스트로 위로 카드와 작은 대안을 표시한다. 계산전용·오류 응답에 위로를 만들어 성공처럼 보여주지 않는다. 선택 가능한 원본 계산 상세·localhost9090/운영HTTPS 분리·일일100회 공유를 유지한다.\n",
   "status": "done",
   "code": [
     "tools/api_deploy.py",
@@ -29,7 +30,8 @@
   ],
   "changes": [
     "CR-028",
-    "CR-030"
+    "CR-030",
+    "CR-031"
   ],
   "createdAt": "2026-12-05",
   "updatedAt": "2026-12-07",
@@ -63,6 +65,18 @@
       "by": "ai",
       "change": "CR-030",
       "text": "T-051 완료: 한글 운세 표시와 로컬·공개 API/브라우저 검증, Lambda·프론트 배포 반영."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-031",
+      "text": "AI 일상어·전문용어 검증·성별별 말투와 위로/대안 응답·화면 반영."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-031",
+      "text": "T-052 완료: 일상어 운세·요청 성별별 말투·위로/대안, 실제 남녀 생성과 로컬/운영 검증·배포."
     }
   ]
 }

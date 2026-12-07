@@ -100,7 +100,11 @@ def test_interpretation_exposes_only_readable_sections_and_preserves_validated_t
     )
     before = interpretation.model_dump(mode="json")
     response = fortune_response(internal, interpretation).model_dump(mode="json")
-    assert response["content"] == interpretation.render_text()
+    assert response["content"].startswith(interpretation.render_text())
+    support = response["interpretation"]["encouragement"]
+    assert set(support) == {"message", "alternative"}
+    assert support["message"] in response["content"]
+    assert support["alternative"] in response["content"]
     assert response["interpretation"]["summary"] == interpretation.summary
     assert all(set(section) == {"topic", "text"} for section in response["interpretation"]["sections"])
     assert_public_payload(response)

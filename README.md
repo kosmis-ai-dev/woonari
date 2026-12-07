@@ -43,6 +43,8 @@ Swagger 최상단 **서비스 운세 · AI 본문 제공**에 선별17종의 대
 
 첫 예시의 `include_ai=true`는 AI 본문을 생성합니다. 응답의 `content`에서 운세를 읽고 `interpretation`에서 요약·항목별 해석·실천 조언을 확인합니다. `interpretation.sections`는 `topic`·`text`로 구성되며 `result`에는 사주·점수·기간·계산 결과가 담깁니다.
 
+AI 본문은 한자·명리 전문용어 없이 쉬운 한국어로 설명합니다. `interpretation.encouragement`에는 격려 `message`와 작은 대안 `alternative`를 함께 제공하며 `content`에도 포함합니다. 입력 성별에 따른 말투와 본문 검사 기준은 [운세 설명 안내](docs/reading-style.md)를 따릅니다. 계산 결과와 해석 근거는 유지합니다.
+
 두 번째 예시의 `include_ai=false`는 AI 호출 없이 `result`만 반환합니다. 현재 지원하지 않는 결과는 `503 result_unavailable`입니다. 공개 응답에 개발 상태·출처 파일·내부 검증 계약을 포함하지 않습니다.
 
 연간 운세는 **2027년 포함1900~2050년**을 지원하며 개인 사주와 대상 연도를 바탕으로 본문을 작성합니다. 별점·점수·부적은 제공하지 않습니다.

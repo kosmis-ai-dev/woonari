@@ -56,13 +56,17 @@ AI 본문을 요청하면 다음 값을 제공합니다.
 
 | 필드 | 내용 |
 |---|---|
-| `content` | 요약·항목별 해석·조언을 연결한 운세 본문 |
+| `content` | 요약·항목별 해석·조언·격려·대안을 연결한 운세 본문 |
 | `interpretation.summary` | 해석 요약 |
 | `interpretation.sections` | `topic`, `text`로 나눈 항목별 해석 |
 | `interpretation.practical_advice` | 실천 조언 |
+| `interpretation.encouragement.message` | 따뜻한 격려 |
+| `interpretation.encouragement.alternative` | 부담을 낮춘 작은 대안 |
 | `result` | 운세 종류·조회 기간·사주·점수·항목별 계산 결과 |
 
 `include_ai: false` 요청에는 본문 없이 `result`만 제공합니다. `/v1/saju`는 `solar_birth`, `lunar_birth`, `pillars`, `day_master`, `elements`, `solar_term_window`를 반환합니다.
+
+AI 본문은 한자·명리 전문용어 없이 쉬운 한국어로 설명합니다. 입력 성별은 문체 선택에 사용하며, 계산 결과나 성별에 따른 능력·역할·미래를 새로 판단하지 않습니다. AI 본문이 있으면 서버 규칙으로 격려와 대안을 항상 더하며 별도 AI 호출은 하지 않습니다. [말투·격려·검사 기준](../docs/reading-style.md)을 참고하세요.
 
 응답에는 출처 파일·개발 상태·이식 정보·조회 조건·내부 검증 계약을 포함하지 않습니다. 계산 및 본문 검증은 서버 내부에서 수행합니다.
 
@@ -122,6 +126,8 @@ AI_MAX_CONCURRENCY=4
 모델·리전·장기 키·승인된 AI 계정은 같은 `.env`에서 설정합니다. DB 계정과 AI 계정은 분리하며 다른 인증·계정으로 자동 전환하지 않습니다. 배포용 Python 직접 실행은 `api_key` 방식을 사용합니다. `iam`은 Python 설정 파일이 없는 기존 공식 로컬 실행기의 호환 경로에만 남겨 둡니다. 설정 파일 권한·직접 실행 시 환경변수 우선순위·운영 필수값은 [Python 환경설정 안내](../docs/python-runtime-config.md)를 따릅니다.
 
 설정 후 `./woonari stop` / `./woonari start`로 재시작합니다. `/health`의 설정 상태는 실제 모델 호출 성공과 다르며 POST 결과로 생성 여부를 확인합니다. AI 연결이 준비되지 않은 경우는 `503 ai_not_configured`, 모델 응답을 처리하지 못하면 `502`, 응답 대기 시간 초과는 `504`입니다.
+
+AI 본문에 한자·명리 전문용어가 있으면 `502 ai_jargon_detected`로 응답합니다. 같은 요청에서 AI를 다시 호출하거나 계산 근거를 바꾸어 통과시키지 않습니다. 모델 전송 후 발생한 이 오류도 일일 사용량에 포함됩니다.
 
 AI 모델 전송 시도는 **한국시간 하루 최대 100회**입니다. 모든 경로가 같은 영속 사용량 기록을 공유하며 재시작·동시 요청·조회 날짜 변경으로 초기화되지 않습니다. 로컬 설정 이전 후에도 기존 `.local/woonari/ai/usage.sqlite3`와 잠금 기록을 보존합니다. 전송 후 오류도 차감합니다. `GET /v1/ai-usage`에서 사용·잔여·다음 초기화 시각을 확인할 수 있습니다. 한도 초과는 `429`이며 계산 요청·입력 오류·전송 전 차단은 차감하지 않습니다. 사용량 DB를 삭제하지 마세요.
 

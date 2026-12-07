@@ -193,6 +193,19 @@ test("daily limit and other rate limits are actionable and never retried", async
   }
 });
 
+test("plain-language rejection gives a friendly message without retrying or exposing server details", async () => {
+  let calls = 0;
+  await assert.rejects(requestFortune(findService("daily"), {}, {
+    cryptoImpl: webcrypto,
+    fetchImpl: async () => {
+      calls += 1;
+      return response({ error: { code: "ai_jargon_detected", message: "INTERNAL-VALIDATION-DETAIL" } }, 503);
+    },
+  }), (error) => error.code === "ai_jargon_detected" && error.status === 503
+    && error.message.includes("편하게 읽을 수 있는 풀이") && !error.message.includes("INTERNAL"));
+  assert.equal(calls, 1);
+});
+
 test("malformed success responses and proxy errors do not become fortune text", async () => {
   for (const fake of [
     async () => response({ message: "not a result" }),
@@ -249,6 +262,40 @@ test("AI prose and result data remain literal text, including HTML-like strings"
   assert.equal(registry.some((element) => ["script", "img", "iframe", "a"].includes(element.tag)), false);
 });
 
+test("encouragement and alternatives are safe text before collapsed calculation details", () => {
+  const registry = [];
+  const document = { createElement: (tag) => new TextElement(tag, registry) };
+  const message = '<svg onload="alert(1)">마음에 전하는 문장</svg>';
+  const alternative = '<img src="x" onerror="alert(2)">쉬운 대안';
+  const reading = renderFortuneResult({
+    interpretation: { summary: "지금의 속도로도 괜찮아요.", sections: [], practical_advice: [],
+      encouragement: { message, alternative } },
+    result: { calculations: [] },
+  }, { name: "연간 운세" }, document);
+  const comfort = registry.find((element) => element.className === "reading-encouragement");
+  const details = registry.find((element) => element.tag === "details");
+  assert.ok(comfort.textContent.includes(message));
+  assert.ok(comfort.textContent.includes(alternative));
+  assert.ok(reading.children.indexOf(comfort) < reading.children.indexOf(details));
+  assert.equal(details.open, false);
+  assert.equal(registry.some((element) => ["svg", "script", "img", "iframe", "a"].includes(element.tag)), false);
+});
+
+test("older readings with missing or incomplete encouragement still render without invented text", () => {
+  for (const encouragement of [undefined, null, {}, { message: "위로만 있는 이전 응답" }, { message: "  ", alternative: "대안" }]) {
+    const registry = [];
+    const document = { createElement: (tag) => new TextElement(tag, registry) };
+    const reading = renderFortuneResult({
+      interpretation: { summary: "기존 요약", sections: [{ topic: "생활", text: "기존 풀이" }],
+        practical_advice: [], encouragement },
+      result: { calculations: [] },
+    }, { name: "오늘의 운세" }, document);
+    assert.ok(reading.textContent.includes("기존 요약"));
+    assert.ok(reading.textContent.includes("기존 풀이"));
+    assert.equal(registry.some((element) => element.className === "reading-encouragement"), false);
+  }
+});
+
 test("calculation-only results still show real zero values and do not invent prose or ratings", () => {
   const registry = [];
   const document = { createElement: (tag) => new TextElement(tag, registry) };
@@ -260,4 +307,5 @@ test("calculation-only results still show real zero values and do not invent pro
   assert.ok(reading.textContent.includes("아니요"));
   assert.ok(reading.textContent.includes("계산 결과를 확인해 보세요"));
   assert.ok(!reading.textContent.includes("100점"));
+  assert.equal(registry.some((element) => element.className === "reading-encouragement"), false);
 });

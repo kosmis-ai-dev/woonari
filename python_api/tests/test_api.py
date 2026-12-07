@@ -110,12 +110,17 @@ def test_successful_ai_result_preserves_analysis(app, client, payload):
     assert "ai_model" not in result.json()
     assert result.json()["interpretation"]["summary"] == "오늘의 해석"
     assert next(iter(result.json())) == "content"
-    assert result.json()["content"] == (
+    original_text = (
         "오늘의 해석\n\n"
         "어제의 운세\n어제의 운세에 관한 계산에 따른 제안\n\n"
         "오늘의 운세\n오늘의 운세에 관한 계산에 따른 제안\n\n"
         "내일의 운세\n내일의 운세에 관한 계산에 따른 제안\n\n"
         "실천 조언\n- 순서를 정하세요.\n- 일정에 여유를 두세요."
+    )
+    support = result.json()["interpretation"]["encouragement"]
+    assert result.json()["content"] == (
+        original_text + "\n\n마음에 전하는 한마디\n" + support["message"]
+        + "\n부담될 때는 이렇게 해보세요\n" + support["alternative"]
     )
 
 

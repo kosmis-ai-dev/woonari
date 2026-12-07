@@ -22,7 +22,8 @@
     "T-047",
     "T-049",
     "T-050",
-    "T-051"
+    "T-051",
+    "T-052"
   ],
   "changes": [
     "CR-024",
@@ -30,9 +31,10 @@
     "CR-027",
     "CR-028",
     "CR-029",
-    "CR-030"
+    "CR-030",
+    "CR-031"
   ],
-  "spec": "## 개요\nfront/public의 Vite vanilla 모바일 화면. 4그룹17종 버튼에서 F16의 실제 사주 입력·운세 결과 dialog를 연다. 로컬 localhost/127.0.0.1은 같은 호스트의9090 API, 운영은 https://api.woonari.com을 사용한다.\n## 브랜드·자산\n한글 운아리는 Gowun Dodum·로즈 잉크, 영문 woonari는 Josefin Sans·첫 o 초승달 마크를 사용한다. js/brand.js가 헤더·히어로·푸터 워드마크를 렌더링한다. 마스코트는 public/images/mascot.png에 보존하며 main.js의 모듈 import를 통해 모든 이미지에 같은 Vite 해시 자산 주소를 사용한다.\n## 화면·입력\n히어로·소개·CTA·마스코트와 서비스 그룹을 유지한다. 서비스17종은 daily/weekly/monthly/yearly/lifetime/wealth/love/biorhythm 및 humanorganizationmanagement/ddiluck/flowerluck/jewelryluck/meetluck/ourgrowthluck/preluck/studentluck/sweetluck이다. 입력·API·결과·오류 계약은 F16을 따른다. 개인정보를 기기 저장소에 보관하지 않는다.\n## 빌드·실행\nfront에서 npm run dev는127.0.0.1:5178, npm run build는dist를 생성한다. API9090·보드18101은 변경하지 않는다. 검토한 명시 파일만 게시하며 배포·도메인은 F14, Lambda 실행은 F15가 담당한다.\n\n## CR-029 로컬 연결\nlocalhost:5178은 localhost:9090, 127.0.0.1:5178은127.0.0.1:9090에 연결한다. Python .env와 예제 설정은 두 로컬 프론트 origin을 CORS로 명시한다. 운영은 api.woonari.com HTTPS를 유지하고 URL 입력·쿼리로 API 주소를 바꾸거나 로컬 장애 시 운영으로 재전송하지 않는다.\n\n## CR-030 한글 표시\n사용자에게 보이는 서비스명·제목·버튼·오류·Swagger·응답 안내·AI 지침·현재 문서는 운세로 통일한다. 카탈로그는 원본 한글 이름을 런타임 표시로 복원하며 동결 자료는 수정하지 않는다. /v1/un/... 등 호출 주소·ID·필드·계산 규칙과 localhost9090/운영HTTPS 분리는 유지한다.\n",
+  "spec": "## 개요\nfront/public의 Vite vanilla 모바일 화면. 4그룹17종 버튼에서 F16의 실제 사주 입력·운세 결과 dialog를 연다. 로컬 localhost/127.0.0.1은 같은 호스트의9090 API, 운영은 https://api.woonari.com을 사용한다.\n## 브랜드·자산\n한글 운아리는 Gowun Dodum·로즈 잉크, 영문 woonari는 Josefin Sans·첫 o 초승달 마크를 사용한다. js/brand.js가 헤더·히어로·푸터 워드마크를 렌더링한다. 마스코트는 public/images/mascot.png에 보존하며 main.js의 모듈 import를 통해 모든 이미지에 같은 Vite 해시 자산 주소를 사용한다.\n## 화면·입력\n히어로·소개·CTA·마스코트와 서비스 그룹을 유지한다. 서비스17종은 daily/weekly/monthly/yearly/lifetime/wealth/love/biorhythm 및 humanorganizationmanagement/ddiluck/flowerluck/jewelryluck/meetluck/ourgrowthluck/preluck/studentluck/sweetluck이다. 입력·API·결과·오류 계약은 F16을 따른다. 개인정보를 기기 저장소에 보관하지 않는다.\n## 빌드·실행\nfront에서 npm run dev는127.0.0.1:5178, npm run build는dist를 생성한다. API9090·보드18101은 변경하지 않는다. 검토한 명시 파일만 게시하며 배포·도메인은 F14, Lambda 실행은 F15가 담당한다.\n\n## CR-029 로컬 연결\nlocalhost:5178은 localhost:9090, 127.0.0.1:5178은127.0.0.1:9090에 연결한다. Python .env와 예제 설정은 두 로컬 프론트 origin을 CORS로 명시한다. 운영은 api.woonari.com HTTPS를 유지하고 URL 입력·쿼리로 API 주소를 바꾸거나 로컬 장애 시 운영으로 재전송하지 않는다.\n\n## CR-030 한글 표시\n사용자에게 보이는 서비스명·제목·버튼·오류·Swagger·응답 안내·AI 지침·현재 문서는 운세로 통일한다. 카탈로그는 원본 한글 이름을 런타임 표시로 복원하며 동결 자료는 수정하지 않는다. /v1/un/... 등 호출 주소·ID·필드·계산 규칙과 localhost9090/운영HTTPS 분리는 유지한다.\n\n## CR-031 쉬운 풀이와 위로\n모델 입력에는 기존 판정 근거와 말투 정책만 전달한다. 입력 성별에 따른 이번 추가 동작은 말투 선택이며 계산·능력·역할·미래 판정을 추가하지 않는다. 내부 reader_gender는 직렬화에서 제외한다. 남성은 작은 실행을 권하는 존댓말, 여성은 부드러운 해요체, 성별 없는 서비스는 중립을 사용한다.\n본문은 전문용어/한자 대신 직접 이해할 생활 상황·선택지를 설명한다. 사주 이론·에너지의 추상 설명을 피하며 전문가 어휘와 한자는 출력 전에 검증한다. 일상 표현을 잘못 차단하지 않도록 어휘 경계를 구분하고 실패 시502 ai_jargon_detected, 추가 모델 재호출은 하지 않는다. 기존 target/evidence 검증과 연간 무점수 정책을 유지한다.\n정상 AI 결과의 interpretation.encouragement는 message/alternative 두 필수 문구를 갖고 content에도 모두 포함한다. 화면은 안전한 텍스트로 위로 카드와 작은 대안을 표시한다. 계산전용·오류 응답에 위로를 만들어 성공처럼 보여주지 않는다. 선택 가능한 원본 계산 상세·localhost9090/운영HTTPS 분리·일일100회 공유를 유지한다.\n",
   "createdAt": "2026-11-26",
   "updatedAt": "2026-12-07",
   "history": [
@@ -136,6 +138,18 @@
       "by": "ai",
       "change": "CR-030",
       "text": "T-051 완료: 한글 운세 표시와 로컬·공개 API/브라우저 검증, Lambda·프론트 배포 반영."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-031",
+      "text": "AI 일상어·전문용어 검증·성별별 말투와 위로/대안 응답·화면 반영."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-031",
+      "text": "T-052 완료: 일상어 운세·요청 성별별 말투·위로/대안, 실제 남녀 생성과 로컬/운영 검증·배포."
     }
   ]
 }
