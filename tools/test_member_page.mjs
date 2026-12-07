@@ -150,6 +150,19 @@ class Element {
   focus() { this.document.activeElement = this; }
 }
 function documentFixture() { return { elements: [], createElement(tag) { return new Element(tag, this); } }; }
+const hasClass = (element, name) => element.className?.split(" ").includes(name);
+const byClass = (document, name) => document.elements.find((element) => hasClass(element, name));
+function descendants(element) { return element.children.flatMap((child) => [child, ...descendants(child)]); }
+function elementRows(document) {
+  return document.elements.filter((element) => hasClass(element, "member-element-row"));
+}
+function accessiblePercent(row) {
+  const description = descendants(row).find((element) => hasClass(element, "visually-hidden"));
+  assert.ok(description, "Every element proportion needs a readable text alternative");
+  const match = description.textContent.match(/([\d.]+)%/);
+  assert.ok(match, "The text alternative includes the actual percentage");
+  return Number(match[1]);
+}
 function view(client = {}) {
   const document = documentFixture(), container = document.createElement("main");
   const api = { getBirth: async () => ({ birth: null, updated_at: null }), getSaju: async () => saju(),
@@ -226,12 +239,78 @@ test("save failures do not fabricate a saved profile or Manse and account switch
 test("Manse displays only real calculated values safely, including zero counts", () => {
   const document = documentFixture(), data = saju();
   data.pillars.year.hangul = '<img src=x onerror="bad()">';
+  data.pillars.month.hanja = '<script>bad()</script>';
   const result = renderMemberSaju(data, document);
   assert.ok(result.textContent.includes(data.pillars.year.hangul));
-  assert.ok(result.textContent.includes("나무0"));
+  assert.ok(result.textContent.includes(data.pillars.month.hanja));
+  assert.ok(byClass(document, "member-elements-donut").attributes["aria-label"].includes("목 · 나무 0개 (0%)"));
   assert.equal(document.elements.some((element) => ["script", "img", "iframe"].includes(element.tag)), false);
-  assert.equal(document.elements.find((element) => element.tag === "details").open, undefined);
+  assert.equal(document.elements.some((element) => hasClass(element, "member-manse-details")), false);
   assert.throws(() => renderMemberSaju({ message: "not a calculation" }, document));
+});
+
+test("each pillar shows its supplied Hanja and Hangul together once without duplicate details", () => {
+  const document = documentFixture(), data = saju();
+  const values = [["甲子", "갑자"], ["乙丑", "을축"], ["丙寅", "병인"], ["丁卯", "정묘"]];
+  for (const [index, key] of ["year", "month", "day", "hour"].entries()) {
+    data.pillars[key] = { hanja: values[index][0], hangul: values[index][1] };
+  }
+  const card = renderMemberSaju(data, document);
+  const pillars = byClass(document, "member-pillars");
+  assert.deepEqual(pillars.children.map((item) => item.children[1].textContent),
+    values.map(([hanja, hangul]) => `${hanja}(${hangul})`));
+  for (const [hanja] of values) assert.equal(card.textContent.split(hanja).length - 1, 1);
+  assert.equal(byClass(document, "member-day-master").textContent, "일간 壬(임)");
+  assert.equal(byClass(document, "member-small-title").textContent, "오행의 기운");
+});
+
+test("element graph proportions use the supplied totals and zero never receives a positive segment", () => {
+  const document = documentFixture(), data = saju();
+  data.elements = { 목: 5, 화: 1, 토: 1, 금: 0, 수: 1 };
+  renderMemberSaju(data, document);
+  const rows = elementRows(document);
+  assert.deepEqual(rows.map((row) => row.attributes["data-element"]), ["목", "화", "토", "금", "수"]);
+  assert.deepEqual(rows.map(accessiblePercent), [62.5, 12.5, 12.5, 0, 12.5]);
+  assert.equal(rows.reduce((total, row) => total + accessiblePercent(row), 0), 100);
+  const zero = rows.find((row) => row.attributes["data-element"] === "금");
+  assert.ok(descendants(zero).some((element) => hasClass(element, "member-element-empty") && element.textContent === "포함 없음"));
+  const fill = descendants(zero).find((element) => hasClass(element, "member-element-fill"));
+  assert.match(fill.attributes.style, /width:\s*0%/);
+  const donut = byClass(document, "member-elements-donut");
+  assert.equal(donut.attributes.role, "img");
+  assert.ok(donut.attributes["aria-label"].includes("목 · 나무 5개 (62.5%)"));
+  // Read the actual geometry, without fixing colors or cosmetic layout rules.
+  const segments = [...donut.attributes.style.matchAll(/([\d.]+)%\s+([\d.]+)%/g)]
+    .map((match) => [Number(match[1]), Number(match[2])]);
+  assert.deepEqual(segments, [[0, 62.5], [62.5, 75], [75, 87.5], [87.5, 100]]);
+  assert.ok(segments.every(([start, end]) => end > start));
+});
+
+test("an all-zero element graph stays explicit and finite without inventing proportions", () => {
+  const document = documentFixture(), data = saju();
+  data.elements = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
+  const card = renderMemberSaju(data, document);
+  assert.deepEqual(elementRows(document).map(accessiblePercent), [0, 0, 0, 0, 0]);
+  const donut = byClass(document, "member-elements-donut");
+  assert.ok(donut.attributes["aria-label"].includes("표시할 기운이 없어요"));
+  assert.doesNotMatch(card.textContent + JSON.stringify(document.elements.map((element) => element.attributes)), /NaN|Infinity/);
+  assert.equal([...donut.attributes.style.matchAll(/([\d.]+)%\s+([\d.]+)%/g)].length, 0);
+});
+
+test("missing pillar text or invalid counts are rejected before drawing a misleading chart", () => {
+  for (const alter of [
+    (data) => { delete data.pillars.year.hanja; },
+    (data) => { data.pillars.month.hangul = ""; },
+    (data) => { delete data.elements.목; },
+    (data) => { data.elements.수 = -1; },
+    (data) => { data.elements.금 = 0.5; },
+    (data) => { data.elements.화 = Number.MAX_SAFE_INTEGER; },
+  ]) {
+    const document = documentFixture(), data = saju();
+    alter(data);
+    assert.throws(() => renderMemberSaju(data, document), { code: "invalid_member_result" });
+    assert.equal(document.elements.length, 0);
+  }
 });
 
 test("member Manse renders the real Python public serializer contract without guessed field names", () => {
@@ -267,15 +346,15 @@ print(saju_result(calculate_saju(birth)).model_dump_json())
   const document = documentFixture();
   const card = renderMemberSaju(data, document);
   assert.deepEqual(Object.keys(data.elements), ["목", "화", "토", "금", "수"]);
-  const elementList = document.elements.find((element) => element.className === "member-element-counts");
-  assert.deepEqual(elementList.children.map((item) => item.children.map((child) => child.textContent)), [
-    ["나무", String(data.elements.목)], ["불", String(data.elements.화)],
-    ["흙", String(data.elements.토)], ["금속", String(data.elements.금)], ["물", String(data.elements.수)],
-  ]);
-  assert.ok(card.textContent.includes("나무0") && card.textContent.includes("흙0"));
-  const pillars = document.elements.find((element) => element.className?.split(" ").includes("member-pillars"));
+  const rows = elementRows(document);
+  assert.deepEqual(rows.map((row) => row.attributes["data-element"]), Object.keys(data.elements));
+  const total = Object.values(data.elements).reduce((sum, count) => sum + count, 0);
+  assert.deepEqual(rows.map(accessiblePercent), Object.values(data.elements).map((count) => count / total * 100));
+  const donutDescription = byClass(document, "member-elements-donut").attributes["aria-label"];
+  assert.ok(donutDescription.includes("목 · 나무 0개 (0%)") && donutDescription.includes("토 · 흙 0개 (0%)"));
+  const pillars = byClass(document, "member-pillars");
   assert.deepEqual(pillars.children.map((item) => item.children[1].textContent),
-    ["year", "month", "day", "hour"].map((key) => data.pillars[key].hangul));
+    ["year", "month", "day", "hour"].map((key) => `${data.pillars[key].hanja}(${data.pillars[key].hangul})`));
   assert.ok(card.textContent.includes(`음력 ${data.lunar_birth.year}년 ${data.lunar_birth.month}월 ${data.lunar_birth.day}일`));
 });
 
