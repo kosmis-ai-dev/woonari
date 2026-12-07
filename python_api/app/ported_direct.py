@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 def _spec(name, *, birth=False, saju=False, parameters=None, help=None, ready=True):
     return {
-        "name": name.replace("운세", "un"), "original_name": name,
+        "name": name, "original_name": name,
         "requires_birth": birth, "requires_partner": False, "uses_saju": saju,
         "example_parameters": parameters or {}, "parameter_help": help or {}, "ready": ready,
     }
@@ -211,7 +211,7 @@ def _calendar_service(service_id, request):
         return _result(service_id, facts, selectors)
     if service_id == "birthluck":
         return _result(service_id, {"solar_month_day_key": where}, [
-            _selector("birth-reading", "birthluck", where, {"unse": "탄생일 un"}),
+            _selector("birth-reading", "birthluck", where, {"unse": "탄생일 운세"}),
             _selector("birth-events", "wiki_story", where,
                       {"e_name": "사건명", "e_contents": "사건 자료", "e_date": "사건 날짜"}, calculation=True),
             _selector("birth-people", "wiki_person", where,
@@ -223,7 +223,7 @@ def _calendar_service(service_id, request):
                 "name_h": "한글 꽃이름", "name_e": "영문 꽃이름", "fw_word": "꽃말",
                 "fw_column": "식물 분류", "origin": "원산지",
             }, calculation=True),
-            _selector("flower-reading", "flowerluck", where, {"story": "탄생화 이야기", "unse": "탄생화 un"}),
+            _selector("flower-reading", "flowerluck", where, {"story": "탄생화 이야기", "unse": "탄생화 운세"}),
         ], ["원본 날짜별 꽃이름·꽃말·분류·원산지 자료가 없어 임의 배정하지 않습니다."])
     unresolved = ["stoneluck의 월별 보석이름·상징 자료가 없어 임의 배정하지 않습니다."]
     if request.birth.calendar == "lunar":
@@ -232,7 +232,7 @@ def _calendar_service(service_id, request):
         _selector("stone-facts", "stoneluck", {"month": birthday.month}, {
             "stname_h": "한글 보석명", "stname_e": "영문 보석명", "symbol": "상징",
         }, calculation=True),
-        _selector("stone-reading", "stoneluck", {"month": birthday.month}, {"unse": "탄생석 un"}),
+        _selector("stone-reading", "stoneluck", {"month": birthday.month}, {"unse": "탄생석 운세"}),
     ], unresolved)
 
 
@@ -343,7 +343,7 @@ def decide(service_id: str, request: ServiceRequest, saju: SajuResult | None,
         total = sum(int(char) for char in _digits(values, "myJumin1", 6) + _digits(values, "myJumin2", 7))
         code = 3 if total > 60 else total
         return _result(service_id, {"selection_code": code}, [
-            _selector("resident-reading", "tbSaju_jumin", {"code": str(code)}, {"desc1": "주민번호 un"}),
+            _selector("resident-reading", "tbSaju_jumin", {"code": str(code)}, {"desc1": "주민번호 운세"}),
         ])
     if service_id == "coinluck":
         values = _parameters(request, {"bt", *(f"yut{i}" for i in range(6))})
@@ -362,7 +362,7 @@ def decide(service_id: str, request: ServiceRequest, saju: SajuResult | None,
         "target_year": request.target_date.year,
         "source_branch_number_bug": "pillarcall.asp fun_ji_num이 gan에 값을 쓰고 미할당 ji를 반환",
     }, [_selector("hanja-keyword", "hanja_luck", {"code": None}, {"keyword": "올해의 한자"}, calculation=True),
-        _selector("hanja-reading", "hanja_luck", {"code": None}, {"content": "한자 un"})], [
+        _selector("hanja-reading", "hanja_luck", {"code": None}, {"content": "한자 운세"})], [
         "원본 fun_ji_num의 미할당 반환값과 EndDay의 양력월말 사용을 검증해야 하므로 kwai 코드를 임의 확정하지 않습니다.",
         "hanja_luck 코드별 실제 한자 키워드 자료가 필요합니다.",
     ])

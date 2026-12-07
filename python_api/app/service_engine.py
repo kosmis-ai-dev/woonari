@@ -44,7 +44,7 @@ def _catalog() -> dict:
 def service_metadata(service_id: str) -> dict:
     item = _catalog().get(service_id)
     if item is None:
-        raise DomainError("unknown_service", "등록되지 않은 un 서비스입니다.", 404)
+        raise DomainError("unknown_service", "등록되지 않은 운세 서비스입니다.", 404)
     entry = deepcopy(item)
     entry["source_archive"] = service_archive_status(entry)
     registered = handlers().get(service_id)
@@ -129,14 +129,14 @@ def _existing(item: dict, request: ServiceRequest) -> ServiceAnalysis:
     result = analyze(FortuneKind(item["api_kind"]), legacy)
     return ServiceAnalysis(
         **result.model_dump(), service_id=item["id"],
-        title="연간 un · 사주 기반 AI 해석" if item.get("api_kind") == "yearly" else item["original_name"],
+        title="연간 운세 · 사주 기반 AI 해석" if item.get("api_kind") == "yearly" else item["original_name"],
     )
 
 
 def analyze_service(service_id: str, request: ServiceRequest) -> ServiceAnalysis:
     item = _catalog().get(service_id)
     if item is None:
-        raise DomainError("unknown_service", "등록되지 않은 un 서비스입니다.", 404)
+        raise DomainError("unknown_service", "등록되지 않은 운세 서비스입니다.", 404)
     if item.get("api_kind"):
         return _existing(item, request)
     registered = handlers().get(service_id)

@@ -53,6 +53,6 @@ class FortuneResult(Model):
 
 
 class PublicFortuneResponse(Model):
-    content: str | None = Field(default=None, description="생성된 un 본문입니다. 계산만 요청하면 null입니다.")
+    content: str | None = Field(default=None, description="생성된 운세 본문입니다. 계산만 요청하면 null입니다.")
     interpretation: PublicInterpretation | None = None
     result: FortuneResult

@@ -43,9 +43,9 @@ def catalog():
         result.append(
             {
                 "id": kind.value,
-                "name": "연간 un · 사주 기반 AI 해석" if kind == FortuneKind.yearly else SOURCE_SERVICE_NAMES[kind].replace("운세", "un"),
+                "name": "연간 운세 · 사주 기반 AI 해석" if kind == FortuneKind.yearly else SOURCE_SERVICE_NAMES[kind],
                 "original_name": SOURCE_SERVICE_NAMES[kind],
-                "category_name": name.replace("운세", "un"),
+                "category_name": name,
                 "method": "asp-saju-ai-yearly-v1" if kind == FortuneKind.yearly else "asp-commercial",
                 "legacy_reference": source,
                 "requires_partner": kind == FortuneKind.compatibility,

@@ -17,16 +17,18 @@
   "tasks": [
     "T-047",
     "T-049",
-    "T-050"
+    "T-050",
+    "T-051"
   ],
   "changes": [
     "CR-027",
     "CR-028",
-    "CR-029"
+    "CR-029",
+    "CR-030"
   ],
-  "spec": "## 실제 구성\n전용 AWS 계정에서 ap-southeast-2의 프로젝트/계정/리전별 전용 S3 버킷을 사용한다. S3 공개 차단4개·BucketOwnerEnforced·AES256·버전관리를 적용하고 CloudFront OAC 항상 SigV4 서명과 정확한 배포ARN으로만 s3:GetObject를 허용한다. 비HTTPS 요청은 거부한다. CloudFront는 해당 S3 REST 원본1개·GET/HEAD만 사용하며 API 원본이나 오류를 숨기는SPA rewrite를 추가하지 않는다.\n## HTTPS·DNS\nACM인증서는us-east-1에서woonari.com과www.woonari.com을DNS검증한다. 기존Route53public영역의NS와실제권한NS가같은지확인하고인증용CNAME을보존한다. CloudFront Deployed와정적파일응답검증이끝난뒤A/AAAA별칭4개를설정한다. 다른웹타겟은자동덮어쓰지않고NS/MX/TXT등은유지한다. HTTPS이동·TLSv1.2_2021·IPv6·http2and3·관리형보안응답헤더를사용한다.\n## 재배포\n공식명령은./woonari front deploy|status이다. status는비공개상태기록을표시한다. 실제상태/원래DNS/설정JSON은.local/woonari/deploy에권한600으로보관한다. npm은기존전용등록Node의설치를사용하고상속된앱환경변수나공용AWS자격증명을사용하지않는다. front/dist의index.html및검토한자산확장자만업로드하고숨김경로/링크/설정파일은차단한다. 해시자산부터올리고index를마지막에갱신하며이전파일/객체버전은삭제하지않는다.\n## 캐시·검증\n캐시MinTTL0을사용하고index.html은no-cache,max-age=0,must-revalidate,해시자산은max-age31536000,immutable이다. HTTPS각파일200·원본SHA256·MIME와HTTP→HTTPS이동·S3직접403을확인한다. 이 기능은 정적 호스팅을 담당하고 Lambda API·DB·AI 연결은 F15/F16이 담당한다. 인프라는허용된전용CLI서비스API로관리하며조직정책/권한을변경하지않는다.\n## CR-028 현재 실행 범위\nLambda 운세 API는 F15의 계정·네트워크·공유 DynamoDB 한도로 실행하며 공개 프론트17종 입력/결과는 F16을 따른다. 클라우드 소셜/회원 경로는 비활성이고 로컬의 기존 인증 경로는 유지한다. 기존 SQLite 원장을 보존해 사용량을 감소 없이 이관한다.\n\n## CR-029 로컬 연결\nlocalhost:5178은 localhost:9090, 127.0.0.1:5178은127.0.0.1:9090에 연결한다. Python .env와 예제 설정은 두 로컬 프론트 origin을 CORS로 명시한다. 운영은 api.woonari.com HTTPS를 유지하고 URL 입력·쿼리로 API 주소를 바꾸거나 로컬 장애 시 운영으로 재전송하지 않는다.\n",
+  "spec": "## 실제 구성\n전용 AWS 계정에서 ap-southeast-2의 프로젝트/계정/리전별 전용 S3 버킷을 사용한다. S3 공개 차단4개·BucketOwnerEnforced·AES256·버전관리를 적용하고 CloudFront OAC 항상 SigV4 서명과 정확한 배포ARN으로만 s3:GetObject를 허용한다. 비HTTPS 요청은 거부한다. CloudFront는 해당 S3 REST 원본1개·GET/HEAD만 사용하며 API 원본이나 오류를 숨기는SPA rewrite를 추가하지 않는다.\n## HTTPS·DNS\nACM인증서는us-east-1에서woonari.com과www.woonari.com을DNS검증한다. 기존Route53public영역의NS와실제권한NS가같은지확인하고인증용CNAME을보존한다. CloudFront Deployed와정적파일응답검증이끝난뒤A/AAAA별칭4개를설정한다. 다른웹타겟은자동덮어쓰지않고NS/MX/TXT등은유지한다. HTTPS이동·TLSv1.2_2021·IPv6·http2and3·관리형보안응답헤더를사용한다.\n## 재배포\n공식명령은./woonari front deploy|status이다. status는비공개상태기록을표시한다. 실제상태/원래DNS/설정JSON은.local/woonari/deploy에권한600으로보관한다. npm은기존전용등록Node의설치를사용하고상속된앱환경변수나공용AWS자격증명을사용하지않는다. front/dist의index.html및검토한자산확장자만업로드하고숨김경로/링크/설정파일은차단한다. 해시자산부터올리고index를마지막에갱신하며이전파일/객체버전은삭제하지않는다.\n## 캐시·검증\n캐시MinTTL0을사용하고index.html은no-cache,max-age=0,must-revalidate,해시자산은max-age31536000,immutable이다. HTTPS각파일200·원본SHA256·MIME와HTTP→HTTPS이동·S3직접403을확인한다. 이 기능은 정적 호스팅을 담당하고 Lambda API·DB·AI 연결은 F15/F16이 담당한다. 인프라는허용된전용CLI서비스API로관리하며조직정책/권한을변경하지않는다.\n## CR-028 현재 실행 범위\nLambda 운세 API는 F15의 계정·네트워크·공유 DynamoDB 한도로 실행하며 공개 프론트17종 입력/결과는 F16을 따른다. 클라우드 소셜/회원 경로는 비활성이고 로컬의 기존 인증 경로는 유지한다. 기존 SQLite 원장을 보존해 사용량을 감소 없이 이관한다.\n\n## CR-029 로컬 연결\nlocalhost:5178은 localhost:9090, 127.0.0.1:5178은127.0.0.1:9090에 연결한다. Python .env와 예제 설정은 두 로컬 프론트 origin을 CORS로 명시한다. 운영은 api.woonari.com HTTPS를 유지하고 URL 입력·쿼리로 API 주소를 바꾸거나 로컬 장애 시 운영으로 재전송하지 않는다.\n\n## CR-030 한글 표시\n사용자에게 보이는 서비스명·제목·버튼·오류·Swagger·응답 안내·AI 지침·현재 문서는 운세로 통일한다. 카탈로그는 원본 한글 이름을 런타임 표시로 복원하며 동결 자료는 수정하지 않는다. /v1/un/... 등 호출 주소·ID·필드·계산 규칙과 localhost9090/운영HTTPS 분리는 유지한다.\n",
   "createdAt": "2026-12-04",
-  "updatedAt": "2026-12-04",
+  "updatedAt": "2026-12-07",
   "history": [
     {
       "date": "2026-12-04",
@@ -81,6 +83,18 @@
       "by": "ai",
       "change": "CR-029",
       "text": "T-050 완료: 두 로컬 호스트의 실제 계산/CORS·Chrome 표시, Node20검사·운영 재배포 검증."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-030",
+      "text": "표시 정책을 영문 un에서 한글 운세로 변경한다. API 경로는 유지."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-030",
+      "text": "T-051 완료: 한글 운세 표시와 로컬·공개 API/브라우저 검증, Lambda·프론트 배포 반영."
     }
   ]
 }

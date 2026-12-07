@@ -4,22 +4,22 @@
 
 | 운세명 | 대표 POST 경로 |
 |---|---|
-| 오늘의 un | `/v1/fortunes/daily` |
-| 이번주 un | `/v1/fortunes/weekly` |
-| 이달의 un | `/v1/fortunes/monthly` |
-| 연간 un (2027년 포함) | `/v1/fortunes/yearly` |
-| 평생un | `/v1/fortunes/lifetime` |
+| 오늘의 운세 | `/v1/fortunes/daily` |
+| 이번주 운세 | `/v1/fortunes/weekly` |
+| 이달의 운세 | `/v1/fortunes/monthly` |
+| 연간 운세 (2027년 포함) | `/v1/fortunes/yearly` |
+| 평생운세 | `/v1/fortunes/lifetime` |
 | 명품 평생재물운 | `/v1/fortunes/wealth` |
 | 러브 어드바이스 | `/v1/fortunes/love` |
 | 바이오리듬 | `/v1/fortunes/biorhythm` |
 | 명품 평생애정운 | `/v1/un/sweetluck` |
-| 학생un | `/v1/un/studentluck` |
+| 학생운세 | `/v1/un/studentluck` |
 | 인맥 구축·조직 관리법 | `/v1/un/humanorganizationmanagement` |
-| 미팅 연애un | `/v1/un/meetluck` |
+| 미팅 연애운세 | `/v1/un/meetluck` |
 | 띠별궁합풀이 | `/v1/un/ddiluck` |
 | 서로를 성장시키는 비결 | `/v1/un/ourgrowthluck` |
-| 탄생화un | `/v1/un/flowerluck` |
-| 탄생석un | `/v1/un/jewelryluck` |
+| 탄생화운세 | `/v1/un/flowerluck` |
+| 탄생석운세 | `/v1/un/jewelryluck` |
 | 도통 전생록 | `/v1/un/preluck` |
 
 현재 실행 환경에서 필요한 자료가 준비된 항목만 표시합니다. 꽃·보석 자료가 준비되지 않은 환경에서는 해당 두 항목을 제외한 15종이 표시됩니다. 미지원 항목은 목록과 Swagger에서 제외하며 직접 요청하면 `503 result_unavailable`로 응답합니다.

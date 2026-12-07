@@ -32,7 +32,7 @@ def _spec(name, leaf, parameters=None, *, birth=False):
 
 
 SERVICES = {
-    "interlife-free-4": _spec("주민번호un", "unse/free/free_4.asp:77-80"),
+    "interlife-free-4": _spec("주민번호운세", "unse/free/free_4.asp:77-80"),
     "interlife-free-8": _spec("바이오리듬", "solve/F/F024.asp:19-178", birth=True),
     "interlife-theme-2": _spec("타로점성술", "unse/theme/theme_2.asp:8-57,111-155"),
     "interlife-theme-3": _spec("신통방통 동전점", "unse/theme/theme_3.asp:8-57,111-135"),
@@ -254,7 +254,7 @@ def decide(service_id, request, saju=None, partner=None):
             facts.update(available_source_life_stage_code=life, available_source_dang12=dang, source_year_branch_code=year)
             for table, q in (("S008", color_p), ("S007", None), ("S006", life), ("S005", life), ("S002", life)):
                 key = str(dang or 1) if table == "S007" and dang is not None else _source_key(fields, table, q)
-                selectors.append(_row(table, table, key, ["DB_data"], "원본 현재 un 설명", field="DB_express" if table == "S007" else "DB_num"))
+                selectors.append(_row(table, table, key, ["DB_data"], "원본 현재 운세 설명", field="DB_express" if table == "S007" else "DB_num"))
                 if table == "S008":
                     selectors[-1].update(narrative=False, role="calculation", purpose="원본 실제 행운색상")
                 selectors.append(_row(table + "-score", table, key, ["DB_numerical"], "원본 실제 판정 점수", field="DB_express" if table == "S007" else "DB_num", numeric=True))

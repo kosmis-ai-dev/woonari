@@ -29,10 +29,10 @@ TAGS = [
         "현재 결과를 제공할 수 있는 항목만 표시합니다. "
         "개별 설명의 양력·상대방 입력 등 조건을 확인하세요.",
     },
-    {"name": "시작 안내", "description": "un별 한글 이름과 호출 경로를 확인합니다."},
+    {"name": "시작 안내", "description": "운세별 한글 이름과 호출 경로를 확인합니다."},
     {
         "name": "사주 계산",
-        "description": "un 해석 전에 사주팔자와 음양력 변환을 확인할 수 있습니다. " + MANSE_GUIDE,
+        "description": "운세 해석 전에 사주팔자와 음양력 변환을 확인할 수 있습니다. " + MANSE_GUIDE,
     },
     {
         "name": OTHER_TAG,
@@ -50,9 +50,9 @@ TAGS = [
 ]
 
 GUIDES = {
-    FortuneKind.daily: "조회 날짜의 **오늘·어제·내일 un과 당일 8항목 점수**를 제공합니다. `target_date`를 바꾸면 그 날짜를 기준으로 계산합니다.",
+    FortuneKind.daily: "조회 날짜의 **오늘·어제·내일 운세와 당일 8항목 점수**를 제공합니다. `target_date`를 바꾸면 그 날짜를 기준으로 계산합니다.",
     FortuneKind.weekly: "조회 날짜가 속한 **일요일~토요일 한 주**를 해석합니다. 날짜별 점수·별점과 주간 총평을 제공합니다.",
-    FortuneKind.monthly: "조회 날짜가 속한 **절기 기준 월간 un**을 해석합니다. 월간 기간은 절입 날짜를 기준으로 합니다. 1900-01-01~01-05는 월간 경계 자료가 없어 422 calendar_boundary_unavailable로 응답합니다.",
+    FortuneKind.monthly: "조회 날짜가 속한 **절기 기준 월간 운세**을 해석합니다. 월간 기간은 절입 날짜를 기준으로 합니다. 1900-01-01~01-05는 월간 경계 자료가 없어 422 calendar_boundary_unavailable로 응답합니다.",
     FortuneKind.lifetime: "사주·십격·당사주에 따른 **평생 사주 13개 해석 항목**을 제공합니다. 성향·사회생활·생애 흐름·재물 등의 주제를 다룹니다.",
     FortuneKind.wealth: "년·월·일·시주에 따른 **초년·장년·중년·말년 재물운 4개 항목**을 해석합니다.",
     FortuneKind.love: "**인연의 시기·성격·직업·만날 장소·사랑 스타일**의 5개 항목을 해석합니다. 생년월일시와 성별을 입력합니다.",
@@ -79,7 +79,7 @@ def fortune_examples(kind: FortuneKind) -> dict:
         body["target_date"] = "2027-01-01"
     if kind == FortuneKind.compatibility:
         body["partner"] = {**BASE_BIRTH, "year": 1992, "gender": "female"}
-    name = "연간 un · 사주 기반 AI 해석" if kind == FortuneKind.yearly else SOURCE_SERVICE_NAMES[kind].replace("운세", "un")
+    name = "연간 운세 · 사주 기반 AI 해석" if kind == FortuneKind.yearly else SOURCE_SERVICE_NAMES[kind]
     waiting = kind in WAITING_KINDS
     calculation = {
         "calculation_only": {
@@ -97,7 +97,7 @@ def fortune_examples(kind: FortuneKind) -> dict:
         return calculation
     return {
         "with_ai": {
-            "summary": f"{name} · 실제 AI un 내용 받기 (추천 · AI 연결 설정 필요)",
+            "summary": f"{name} · 실제 AI 운세 내용 받기 (추천 · AI 연결 설정 필요)",
             "description": "응답 content가 실제 해석 본문이며 interpretation.sections는 항목별 해석, result는 계산 결과입니다. "
             "AI 연결이 준비되지 않은 서버는 503 ai_not_configured로 응답합니다.",
             "value": {**deepcopy(body), "include_ai": True},
@@ -115,8 +115,8 @@ def fortune_description(kind: FortuneKind) -> str:
 """
         if kind in WAITING_KINDS
         else """
-### 실제 un 내용 받기
-1. **Try it out → Examples**에서 첫 번째 **실제 AI un 내용 받기**를 선택합니다. `include_ai: true`입니다.
+### 실제 운세 내용 받기
+1. **Try it out → Examples**에서 첫 번째 **실제 AI 운세 내용 받기**를 선택합니다. `include_ai: true`입니다.
 2. `birth`의 생년월일시·성별과 `target_date`를 수정하고 **Execute**를 누릅니다.
 3. **Response body → content**에서 요약·항목별 해석·조언이 이어진 본문을 읽습니다.
 
@@ -126,7 +126,7 @@ AI 연결이 준비되지 않은 서버는 `503 ai_not_configured`로 응답합�
     selected_guide = service_offering_description(f"/v1/fortunes/{kind.value}")
     return (selected_guide + "\n\n" if selected_guide else "") + guide + "\n" + execution + """
 ### 응답에서 볼 항목
-- `content`: 실제 AI가 작성한 un 본문. 요약·항목별 해석·조언을 한 문자열로 제공합니다.
+- `content`: 실제 AI가 작성한 운세 본문. 요약·항목별 해석·조언을 한 문자열로 제공합니다.
 - `interpretation`: 요약·항목별 해석·실천 조언으로 나눈 결과
 - `interpretation.sections`: topic과 text로 나눈 항목별 해석
 - `result`: 사주·점수·주기 등 해당 운세의 계산 결과
@@ -143,7 +143,7 @@ def generic_examples() -> dict:
         kind.value: {
             **fortune_examples(kind)["calculation_only"],
             "description": f"위 kind 경로 매개변수에서 {kind.value}를 직접 선택하세요. "
-            "이 공통 경로의 예시는 include_ai=false 계산 전용입니다. AI 본문은 include_ai=true로 요청하거나 위의 개별 un 예시를 사용하세요. Examples 선택만으로 kind 값이 자동 변경되지는 않습니다.",
+            "이 공통 경로의 예시는 include_ai=false 계산 전용입니다. AI 본문은 include_ai=true로 요청하거나 위의 개별 운세 예시를 사용하세요. Examples 선택만으로 kind 값이 자동 변경되지는 않습니다.",
         }
         for kind in FortuneKind if kind not in WAITING_KINDS
     }
@@ -258,16 +258,16 @@ ERROR_RESPONSES = {
 }
 
 _ROWS = "\n".join(
-    f"| {'연간 un' if k == FortuneKind.yearly else SOURCE_SERVICE_NAMES[k].replace('운세', 'un')} | {k.value} |"
+    f"| {'연간 운세' if k == FortuneKind.yearly else SOURCE_SERVICE_NAMES[k]} | {k.value} |"
     for k in FortuneKind if k not in WAITING_KINDS
 )
 DESCRIPTION = (
-    """## un API 사용 안내
+    """## 운세 API 사용 안내
 
 **서비스 운세 · AI 본문 제공** 그룹에서 원하는 운세를 펼치세요.
 **GET /v1/un-services**에서 운세 이름·호출 경로·필요한 입력을 확인할 수 있습니다.
 
-1. **Try it out → Examples**에서 첫 번째 **실제 AI un 내용 받기** 예시를 선택합니다. `include_ai: true`입니다.
+1. **Try it out → Examples**에서 첫 번째 **실제 AI 운세 내용 받기** 예시를 선택합니다. `include_ai: true`입니다.
 2. 생년월일시 `birth`와 조회 기준일 `target_date`를 수정합니다. 두 사람의 정보가 필요한 항목은 `partner`도 입력합니다.
 3. **Execute**를 누른 뒤 `content`에서 운세 본문을 읽습니다. `interpretation.sections`는 주제·본문으로 나눈 해석이며 `result`는 계산 결과입니다.
 
@@ -282,7 +282,7 @@ DESCRIPTION = (
     + _ROWS
     + """
 
-연간 un은 **2027년 포함 1900~2050년**을 지원합니다. 개인 사주와 대상 연도를 해석하며 별점·점수·부적은 제공하지 않습니다.
+연간 운세는 **2027년 포함 1900~2050년**을 지원합니다. 개인 사주와 대상 연도를 해석하며 별점·점수·부적은 제공하지 않습니다.
 
 ## 입력과 호출 제한
 

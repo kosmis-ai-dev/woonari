@@ -28,7 +28,7 @@ def main():
               "  ./woonari db import-manse SQL  SQL 원본으로 로컬 만세력 DB 구축\n"
               "  ./woonari db sync-manse        로컬 만세력을 MySQL woonari에 적재\n"
               "  ./woonari db sync-restored DIR 복원 판정 자료를 woonari의 별도 표에 적재\n"
-              "  ./woonari db sync-fortune-data DIR 비회원 un 정의·사전 자료 전체 적재\n"
+              "  ./woonari db sync-fortune-data DIR 비회원 운세 정의·사전 자료 전체 적재\n"
               "  ./woonari aws ...              지정 AWS 계정 검증 후 실행")
         return 0
     command, rest = args[0], args[1:]

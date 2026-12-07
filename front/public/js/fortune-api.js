@@ -48,7 +48,7 @@ function publicError(response, data) {
   }
   return new FortuneApiError(
     response.status === 404
-      ? "이 풀이를 준비하고 있어요. 다른 un을 먼저 둘러봐 주세요."
+      ? "이 풀이를 준비하고 있어요. 다른 운세를 먼저 둘러봐 주세요."
       : "풀이를 준비하는 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.",
     code,
     response.status,
@@ -71,7 +71,7 @@ export async function requestFortune(service, payload, {
   timeoutMs = REQUEST_TIMEOUT_MS,
 } = {}) {
   if (!ALLOWED_PATHS.has(service?.path)) {
-    throw new FortuneApiError("선택한 un을 다시 확인해 주세요.", "unknown_service");
+    throw new FortuneApiError("선택한 운세를 다시 확인해 주세요.", "unknown_service");
   }
   const body = JSON.stringify(payload);
   // CloudFront signs the request to Lambda; this is a public integrity digest,

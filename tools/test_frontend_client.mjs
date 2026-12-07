@@ -148,7 +148,7 @@ test("target defaults use Korea time and next annual year", () => {
 });
 
 test("hash uses exact UTF-8 JSON, including Korean characters", async () => {
-  const body = JSON.stringify({ text: "오늘의 un ☀", minute: 0 });
+  const body = JSON.stringify({ text: "오늘의 운세 ☀", minute: 0 });
   assert.equal(await sha256Body(body, webcrypto), createHash("sha256").update(body, "utf8").digest("hex"));
 });
 

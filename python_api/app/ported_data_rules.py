@@ -33,7 +33,7 @@ def _spec(name, sources, *, birth=True, partner=False, parameters=None, material
 
 
 SERVICES = {
-    "calendarluck": _spec("월un 달력", "old/unse/calendarluck/main_end.asp:138-174,402-423",
+    "calendarluck": _spec("월운세 달력", "old/unse/calendarluck/main_end.asp:138-174,402-423",
                           materials=("tbCalUnse do_num/sex/unsecode별 change/chungan/jiji",)),
     "marriageluck": _spec("결혼택일", "old/unse/marriageluck/main_end.asp:195-407,814-938", partner=True,
                           materials=("chosenday 날짜별18개 실제 판정 플래그", "tbLuckDay 성별·나이mod8별 luckDay")),

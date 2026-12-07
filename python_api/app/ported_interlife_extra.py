@@ -37,7 +37,7 @@ SERVICES = {
         "source_limits": [_LIMIT],
     },
     "interlife-lotto-1": {
-        "name": "로또번호un·번호 조합", "requires_birth": True, "requires_partner": False,
+        "name": "로또번호운세·번호 조합", "requires_birth": True, "requires_partner": False,
         "uses_saju": False, "ready": False, "example_parameters": {},
         "parameter_help": {
             "mode": "generate(기본): 원본 12개 번호 산술 후보. combine: 선택 번호를 6개씩 조합하는 계산 전용 모드.",

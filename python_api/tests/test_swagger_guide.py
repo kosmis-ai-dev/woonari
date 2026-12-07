@@ -12,11 +12,11 @@ from app.main import create_app, get_interpreter
 from app.models import FortuneRequest, Interpretation
 
 FORTUNES = {
-    "daily": "오늘의 un",
-    "weekly": "이번주 un",
-    "monthly": "이달의 un",
-    "yearly": "연간 un",
-    "lifetime": "평생un",
+    "daily": "오늘의 운세",
+    "weekly": "이번주 운세",
+    "monthly": "이달의 운세",
+    "yearly": "연간 운세",
+    "lifetime": "평생운세",
     "wealth": "명품 평생재물운",
     "love": "러브 어드바이스",
     "biorhythm": "바이오리듬",
@@ -114,7 +114,7 @@ def test_calculation_swagger_example_is_executable_without_ai(client, app, schem
 def test_recommended_ai_example_returns_content_from_a_mocked_interpreter(client, app, schema, kind):
     async def interpret(analysis):
         return Interpretation(
-            summary="모의 검증용 un 요약입니다.",
+            summary="모의 검증용 운세 요약입니다.",
             sections=[
                 {
                     "target_id": target.id,

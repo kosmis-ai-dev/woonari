@@ -60,12 +60,12 @@ app.innerHTML = `
           ${brandMark({ size: "hero" })}
           <p class="hero-line">오늘의 마음이 조금 더 따뜻해지도록</p>
           <p class="hero-sub">
-            운아리가 사주와 흐름을 살며시 읽어, 나를 위한 un을 건네드려요.
+            운아리가 사주와 흐름을 살며시 읽어, 나를 위한 운세를 건네드려요.
           </p>
           <div class="cta-row">
             <a class="btn btn-primary" href="#services">
               <span class="wand" aria-hidden="true"></span>
-              un 둘러보기
+              운세 둘러보기
             </a>
             <button type="button" class="btn btn-ghost" data-hello>
               운아리에게 인사
@@ -77,7 +77,7 @@ app.innerHTML = `
       <section class="section" id="services">
         <div class="section-head">
           <span class="section-kicker">services</span>
-          <h2 class="section-title">나를 위한 17가지 un</h2>
+          <h2 class="section-title">나를 위한 17가지 운세</h2>
           <p class="section-desc">
             생년월일과 태어난 시각으로, 나에게 닿는 이야기를 만나 보세요.
           </p>
@@ -115,7 +115,7 @@ app.innerHTML = `
         ${mascotImg()}
       </div>
       ${brandMark({ size: "sm" })}
-      <p>woonari · 나를 위한 따뜻한 un<br />© 운아리</p>
+      <p>woonari · 나를 위한 따뜻한 운세<br />© 운아리</p>
     </footer>
   </div>
 

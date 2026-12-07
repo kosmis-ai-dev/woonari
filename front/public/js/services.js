@@ -1,4 +1,4 @@
-/** CR-028 / T-049: 공개 운세 API와 연결하는 대표 서비스 17종. */
+/** CR-030 / T-051: 공개 운세 API와 연결하는 대표 서비스 17종. */
 export const SERVICE_GROUPS = [
   {
     id: "flow",
@@ -8,25 +8,25 @@ export const SERVICE_GROUPS = [
       {
         id: "daily",
         path: "/v1/fortunes/daily",
-        name: "오늘의 un",
+        name: "오늘의 운세",
         blurb: "하루의 분위기와 마음 결",
       },
       {
         id: "weekly",
         path: "/v1/fortunes/weekly",
-        name: "이번주 un",
+        name: "이번주 운세",
         blurb: "한 주를 부드럽게 가로지르는 흐름",
       },
       {
         id: "monthly",
         path: "/v1/fortunes/monthly",
-        name: "이달의 un",
+        name: "이달의 운세",
         blurb: "달의 주기로 읽는 나의 리듬",
       },
       {
         id: "yearly",
         path: "/v1/fortunes/yearly",
-        name: "연간 un",
+        name: "연간 운세",
         blurb: "사주 기반 AI 해석",
       },
     ],
@@ -39,7 +39,7 @@ export const SERVICE_GROUPS = [
       {
         id: "meetluck",
         path: "/v1/un/meetluck",
-        name: "미팅 연애un",
+        name: "미팅 연애운세",
         blurb: "만남 앞의 설렘과 타이밍",
       },
       {
@@ -76,13 +76,13 @@ export const SERVICE_GROUPS = [
       {
         id: "flowerluck",
         path: "/v1/un/flowerluck",
-        name: "탄생화un",
+        name: "탄생화운세",
         blurb: "나를 닮은 꽃의 이야기",
       },
       {
         id: "jewelryluck",
         path: "/v1/un/jewelryluck",
-        name: "탄생석un",
+        name: "탄생석운세",
         blurb: "빛나는 돌이 전하는 기운",
       },
       {
@@ -94,13 +94,13 @@ export const SERVICE_GROUPS = [
       {
         id: "studentluck",
         path: "/v1/un/studentluck",
-        name: "학생un",
+        name: "학생운세",
         blurb: "배움과 성장의 계절",
       },
       {
         id: "lifetime",
         path: "/v1/fortunes/lifetime",
-        name: "평생un",
+        name: "평생운세",
         blurb: "긴 호흡으로 읽는 나의 길",
       },
       {

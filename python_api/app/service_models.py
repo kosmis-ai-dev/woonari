@@ -46,7 +46,7 @@ class ServiceAnalysis(Model):
 
 
 class ServiceResponse(Model):
-    content: str | None = Field(default=None, description="검증된 실제 AI un 본문입니다. 계산·진단만 실행하면 null입니다.")
+    content: str | None = Field(default=None, description="검증된 실제 AI 운세 본문입니다. 계산·진단만 실행하면 null입니다.")
     analysis: ServiceAnalysis
     interpretation: Interpretation | None = None
     ai_provider: str | None = None

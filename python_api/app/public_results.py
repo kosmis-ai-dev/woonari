@@ -127,7 +127,7 @@ def _interpretation(value: Interpretation | None) -> PublicInterpretation | None
     prose.extend(section.text for section in value.sections)
     if any(_PROSE_INTERNAL_TEXT.search(text) for text in prose):
         # Do not silently alter a validated interpretation or return developer text.
-        raise DomainError("invalid_interpretation", "un 본문을 생성하지 못했습니다.", 502)
+        raise DomainError("invalid_interpretation", "운세 본문을 생성하지 못했습니다.", 502)
     return PublicInterpretation(
         summary=value.summary,
         sections=[
@@ -195,5 +195,5 @@ def service_response(
 ) -> PublicFortuneResponse:
     return _response(
         analysis, interpretation, service_id=analysis.service_id,
-        title=analysis.title.replace("운세", "un")
+        title=analysis.title
     )

@@ -97,7 +97,7 @@ class SajuRequest(Model):
     calculation_profile: Literal["today_inline", "dotong"] = Field(
         default="dotong",
         title="사주 계산 기준",
-        description="기본값 dotong을 사용하세요. today_inline은 오늘·주간·월간 un의 계산 기준입니다. 23:30 이후 시주 계산 방식이 다릅니다.",
+        description="기본값 dotong을 사용하세요. today_inline은 오늘·주간·월간 운세의 계산 기준입니다. 23:30 이후 시주 계산 방식이 다릅니다.",
     )
 
 
@@ -114,24 +114,24 @@ class FortuneKind(StrEnum):
 
 
 class FortuneRequest(Model):
-    model_config = ConfigDict(title="un 테스트 요청")
+    model_config = ConfigDict(title="운세 테스트 요청")
     birth: Birth = Field(
         title="본인 사주 입력", description="본인의 생년월일시·양력/음력·윤달·성별입니다."
     )
     target_date: date = Field(
         title="조회 기준 날짜",
-        description="un을 확인할 양력 날짜입니다. YYYY-MM-DD 형식이며 출생일 이후여야 합니다. 주간·월간은 이 날짜가 속한 기간을 봅니다. 연간은 해당 양력 연도 전체를 해석하며 1900~2050년을 지원합니다.",
+        description="운세를 확인할 양력 날짜입니다. YYYY-MM-DD 형식이며 출생일 이후여야 합니다. 주간·월간은 이 날짜가 속한 기간을 봅니다. 연간은 해당 양력 연도 전체를 해석하며 1900~2050년을 지원합니다.",
         examples=["2026-11-02"],
     )
     partner: Birth | None = Field(
         default=None,
         title="궁합 상대방 사주",
-        description="궁합(compatibility)에만 필수입니다. 다른 un에서는 이 필드를 생략하거나 null로 둡니다.",
+        description="궁합(compatibility)에만 필수입니다. 다른 운세에서는 이 필드를 생략하거나 null로 둡니다.",
     )
     include_ai: bool = Field(
         default=True,
         title="AI 해석 포함 여부",
-        description="true는 실제 AI un 본문을 생성합니다. 연간 un은 사주·연도 근거를 AI가 해석하며 별점/점수 없이 2027년도 지원합니다. 전용 AI 인증·모델 설정이 필요하며 false는 계산 근거만 확인합니다.",
+        description="true는 실제 AI 운세 본문을 생성합니다. 연간 운세는 사주·연도 근거를 AI가 해석하며 별점/점수 없이 2027년도 지원합니다. 전용 AI 인증·모델 설정이 필요하며 false는 계산 근거만 확인합니다.",
     )
 
     @model_validator(mode="after")
@@ -248,8 +248,8 @@ class Interpretation(Model):
 class FortuneResponse(Model):
     content: str | None = Field(
         default=None,
-        title="AI un 본문",
-        description="실제 AI un 본문(요약·항목별 해석·조언)입니다. 계산전용 요청이면 null입니다.",
+        title="AI 운세 본문",
+        description="실제 AI 운세 본문(요약·항목별 해석·조언)입니다. 계산전용 요청이면 null입니다.",
     )
     analysis: Analysis
     interpretation: Interpretation | None = None

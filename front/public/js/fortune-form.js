@@ -143,7 +143,7 @@ export function createFortuneDialog({ mascotUrl, requester = requestFortune, doc
           <label data-target-year for="fortune-target-year" hidden>조회 연도<input id="fortune-target-year" name="target_year" type="number" min="1900" max="2050" inputmode="numeric" disabled required /></label>
         </fieldset>
         <p class="privacy-note">입력한 정보는 이 기기에 별도로 저장하지 않습니다.</p>
-        <div class="fortune-form-actions"><button class="btn btn-primary" name="reading_mode" value="reading" type="submit">un 풀이 보기</button><button class="btn btn-ghost" name="reading_mode" value="calculation" type="submit">계산만 확인</button></div>
+        <div class="fortune-form-actions"><button class="btn btn-primary" name="reading_mode" value="reading" type="submit">운세 풀이 보기</button><button class="btn btn-ghost" name="reading_mode" value="calculation" type="submit">계산만 확인</button></div>
       </form>
       <div class="fortune-progress" role="status" aria-live="polite" hidden><span class="reading-spinner" aria-hidden="true"></span><p></p></div>
       <p class="fortune-error" role="alert" tabindex="-1" hidden></p>

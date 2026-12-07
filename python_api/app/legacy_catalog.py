@@ -38,7 +38,7 @@ class LegacyIssue(BaseModel):
 
 class LegacyService(BaseModel):
     id: str = Field(description="전체 ASP 목록용 식별자. 계산 API의 kind와 별개입니다.")
-    name: str = Field(description="Swagger 표시명 (운세 문구는 un으로 표시)")
+    name: str = Field(description="운세 표시명")
     original_name: str = Field(description="원본 메뉴·결과 코드에서 확인한 실제 한글 이름")
     aliases: list[str] = Field(default_factory=list, description="다른 메뉴명·구분명")
     menu_codes: list[str] = Field(default_factory=list, description="원본 XML 메뉴 코드 (IM번호)")
@@ -145,11 +145,12 @@ def _catalog_data() -> dict:
     data = json.loads(source.read_text(encoding="utf-8"))
     _remove_dll_services(data)
     for item in data["items"]:
+        item["name"] = item["original_name"]
         if item.get("api_kind") == "yearly":
             item.setdefault("review_notes", []).append(BACKUP_FINDING)
             item["review_notes"].append("CR018: 현재 연간 본문은 기존 사주/연도 근거를 AI가 해석하며 운세 DB·별점·점수·부적은 사용하지 않습니다. 과거 연간 DB 재현 진단은 /v1/restored-data에 보존합니다.")
             item.update(
-                name="연간 un · 사주 기반 AI 해석", status="ready",
+                name="연간 운세 · 사주 기반 AI 해석", status="ready",
                 status_label="사주 기반 연간 AI 해석 가능 · 별점/점수 미제공",
                 test_path="/v1/fortunes/yearly", issues=[], dependencies=[]
             )
@@ -246,7 +247,7 @@ def diagnostic_description(item: dict) -> str:
     ]
     if item["aliases"]:
         lines.append("다른 이름: " + " / ".join(item["aliases"]))
-    lines += ["", "**비회원 un 자료 복원:** `GET /v1/source-data`에서 실제 적재 상태를 확인합니다. "
+    lines += ["", "**비회원 운세 자료 복원:** `GET /v1/source-data`에서 실제 적재 상태를 확인합니다. "
               "목록 응답의 source_archive는 확보한 표·행 수와 조회 규칙 확인 여부를 구분합니다."]
     if item["menu_codes"]:
         lines.append("원본 메뉴 코드: " + ", ".join(item["menu_codes"]))

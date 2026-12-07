@@ -294,14 +294,14 @@ SERVICES = {
         source_limits=["최종 faceface_13 결과에 실제 출력되는 19개 문구만 원본 순서로 선택합니다. 중간 설문 화면은 새 결과 서비스로 만들지 않습니다."]
     ),
     "interlife-free-1": _metadata(
-        "오늘의 띠별un",
+        "오늘의 띠별운세",
         "solve/F/F022.asp:4-178",
         {},
         {"server_date": "선택: 원본 Date()를 재현할 YYYY-MM-DD. 생략하면 한국시간 오늘입니다. 원본처럼 개인 띠 하나가 아닌 12띠 전체를 출력합니다."},
         source_limits=["이 leaf는 본인 생년월일·사주를 사용하지 않고 server Date()의 MMDD별 12띠 문구를 조회합니다."]
     ),
     "interlife-free-2": _metadata(
-        "별자리un",
+        "별자리운세",
         "solve/setting_var.asp:10-45; " + ROOT + "solve/F/F013.asp:6-15",
         {},
         {"source_profile": "기본 asp_ui는 양력만 허용합니다. asp_original_unconverted를 명시하면 음력 입력의 월·일 숫자를 변환 없이 사용하던 원본 leaf를 재현합니다."},
@@ -309,7 +309,7 @@ SERVICES = {
         source_limits=["loveunse와 다른 원본 별자리 경계를 사용합니다. 원본은 solar_month가 아니라 request_month/day를 사용합니다."]
     ),
     "interlife-free-3": _metadata(
-        "혈액형un",
+        "혈액형운세",
         "solve/F/F033.asp:6-22",
         {"sex": "남", "blood": "A"},
         {
@@ -327,7 +327,7 @@ SERVICES = {
         }
     ),
     "interlife-free-5": _metadata(
-        "행운번호un",
+        "행운번호운세",
         "solve/F/F019.asp:8-120",
         {"sex": "남", "tele": "1234"},
         {
@@ -339,13 +339,13 @@ SERVICES = {
         source_limits=["인접 두 자리 합 3개와 네 자리 총합만 계산·반환하며 입력 숫자 원문은 반환하거나 AI에 전송하지 않습니다.", "F019의 실제 길흉 분류(吉/凶/半吉半凶)가 없어 최종 AI 해석은 차단합니다."]
     ),
     "interlife-free-7": _metadata(
-        "웰빙주택un",
+        "웰빙주택운세",
         "solve/F/F012.asp:7; " + ROOT + "solve/sajujowha.asp:7-35,134-145",
         {}, {}, requires_birth=True, ready=False,
         source_limits=["tb_manse의 실제 월지와 원본 선택키를 분리합니다. mansedata.month_e·number·jeolip의 의미가 확인되기 전 원본 F012 선택키로 대입하지 않습니다."]
     ),
     "interlife-jum-16": _metadata(
-        "64괘 un 분석",
+        "64괘 운세 분석",
         "solve/J/J015.asp:6-11; " + ROOT + "solve/J/J033.asp:7-166,193-369",
         {"rd": 1, "sticks": [1, 2, 1, 2, 1, 2], "sticks_z": [2, 1, 2, 1, 2, 1], "sticks_zz": [1, 1, 2, 2, 1, 1]},
         {
@@ -704,7 +704,7 @@ def decide(
             raise DomainError("interlife_raw_lunar_zodiac", "이 원본은 입력 월·일 숫자로 별자리를 고릅니다. 양력으로 입력하거나 source_profile=asp_original_unconverted로 원본 미변환 동작을 명시해 주세요.")
         name, number = _zodiac(request.birth.month, request.birth.day)
         column = "DB_data_m" if request.birth.gender == "male" else "DB_data_w"
-        selectors = [_selector("zodiac", "F013", {"DB_express": name}, [column], "별자리un")]
+        selectors = [_selector("zodiac", "F013", {"DB_express": name}, [column], "별자리운세")]
         facts.update({"zodiac": {"name": name, "source_serial_no": number}, "calendar_action": "explicit_original_unconverted_lunar_digits" if request.birth.calendar == "lunar" else "solar_input", "source_boundary_table": ROOT + "solve/setting_var.asp:10-45"})
     elif service_id == "interlife-free-3":
         blood = _blood(parameters, "blood", "blood_")

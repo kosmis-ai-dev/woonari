@@ -113,7 +113,7 @@ class BedrockInterpreter:
         try:
             if response["stopReason"] != "tool_use":
                 raise DomainError(
-                    "ai_incomplete_response", "Claude가 완전한 un 해석을 반환하지 못했습니다.", 502
+                    "ai_incomplete_response", "Claude가 완전한 운세 해석을 반환하지 못했습니다.", 502
                 )
             message = response["output"]["message"]
             tools = [block["toolUse"] for block in message["content"] if "toolUse" in block]

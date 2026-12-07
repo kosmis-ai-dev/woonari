@@ -1,7 +1,7 @@
 # Lambda API 배포 · CR-028 / T-048·T-049
 
 Python API는 `https://api.woonari.com`에서 제공하고 `https://woonari.com`과
-`https://www.woonari.com`의17종 un 화면에서 호출합니다. 정적 파일 배포는
+`https://www.woonari.com`의17종 운세 화면에서 호출합니다. 정적 파일 배포는
 [프론트 배포](frontend-deployment.md), 입력·결과 화면은 [프론트 안내](../front/README.md)를
 따릅니다. 실제 배포 완료는 상태 명령과 HTTPS 응답으로 확인합니다.
 

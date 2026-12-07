@@ -150,7 +150,7 @@ def create_app(
                     await application.state.auth_service.gateway.close()
 
     application = FastAPI(
-        title="un API",
+        title="운세 API",
         version="0.1.0",
         lifespan=lifespan,
         docs_url=None if configuration.woonari_request_payload_hash else "/docs",
@@ -202,7 +202,7 @@ def create_app(
         def signed_payload_docs():
             page = get_swagger_ui_html(
                 openapi_url=application.openapi_url,
-                title="un API · Swagger",
+                title="운세 API · Swagger",
                 swagger_ui_parameters=application.swagger_ui_parameters,
             ).body.decode("utf-8")
             interceptor = """requestInterceptor: async function(request) {
@@ -295,7 +295,7 @@ def create_app(
 
     @router.get(
         "/fortunes", response_model=PublicServiceCatalog, tags=["시작 안내"],
-        summary="un 종류와 호출 경로", description="현재 제공하는 기본 un의 이름과 입력 정보를 확인합니다.",
+        summary="운세 종류와 호출 경로", description="현재 제공하는 기본 운세의 이름과 입력 정보를 확인합니다.",
     )
     def fortunes():
         items = [public_service(item, core=True) for item in available_services(service_catalog()) if item.get("api_kind")]
@@ -400,7 +400,7 @@ def create_app(
         tags=["사주 계산"],
         summary="사주팔자 계산 · 양력/음력 변환",
         responses={code: ERROR_RESPONSES[code] for code in (401, 422, 503)},
-        description="un 생성 전에 사주팔자를 확인합니다. **Try it out → Examples → Execute**로 실행하세요. AI 키가 필요하지 않습니다. 결과의 `pillars`에서 `hangul`을 보면 한글 간지를 확인할 수 있습니다.",
+        description="운세 생성 전에 사주팔자를 확인합니다. **Try it out → Examples → Execute**로 실행하세요. AI 키가 필요하지 않습니다. 결과의 `pillars`에서 `hangul`을 보면 한글 간지를 확인할 수 있습니다.",
     )
     def saju(body: Annotated[SajuRequest, Body(openapi_examples=SAJU_EXAMPLES)]):
         return saju_result(calculate_saju(body.birth, profile=body.calculation_profile))
@@ -447,17 +447,17 @@ def create_app(
         "/fortunes/{kind}",
         response_model=PublicFortuneResponse,
         tags=["공통 호출"],
-        summary="공통 un 호출 · kind로 un 선택",
+        summary="공통 운세 호출 · kind로 운세 선택",
         responses=ERROR_RESPONSES,
-        description="기존 통합 경로입니다. 처음에는 위의 한글 un별 테스트 항목을 사용하세요. Examples를 바꾼 후 **kind도 해당 코드로 직접 선택**해야 합니다.\n\n"
+        description="기존 통합 경로입니다. 처음에는 위의 한글 운세별 테스트 항목을 사용하세요. Examples를 바꾼 후 **kind도 해당 코드로 직접 선택**해야 합니다.\n\n"
         + " / ".join(f"{x['id']}={x['name']}" for x in catalog() if FortuneKind(x["id"]) not in WAITING_KINDS),
     )
     async def fortune(
         kind: Annotated[
             FortuneKind,
             Path(
-                title="un 종류",
-                description="un 코드입니다. 한글 이름은 위 설명과 개별 테스트 항목을 참고하세요.",
+                title="운세 종류",
+                description="운세 코드입니다. 한글 이름은 위 설명과 개별 테스트 항목을 참고하세요.",
             ),
         ],
         body: Annotated[FortuneRequest, Body(openapi_examples=generic_examples())],
