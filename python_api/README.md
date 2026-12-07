@@ -147,6 +147,8 @@ node .project/_tools/project-dashboard.mjs check
 
 ## 소셜 로그인
 
-카카오·구글·네이버 로그인 API를 Swagger의 **소셜 로그인 · 카카오·구글·네이버** 그룹에서 확인합니다. 로그인 시작·콜백·신규회원 생성·Bearer 토큰·내정보·갱신·로그아웃을 제공합니다. 기존 환경은 `./woonari config migrate-api`, 새 환경은 `./woonari auth init`으로 Python 설정을 준비하고 `./woonari auth status`로 설정 여부를 확인합니다. 신규 인증 표 생성은 관리 명령 `./woonari db init-auth`를 사용합니다. 실제 제공자 로그인은 아직 검증하지 않았으며 앱 키 설정 후 확인합니다. [설정과 호출 가이드](../docs/social-login.md)
+카카오·구글·네이버 로그인 API를 Swagger의 **소셜 로그인 · 카카오·구글·네이버** 그룹에서 확인합니다. 로그인 시작·콜백·신규회원 생성·Bearer 토큰·내정보·갱신·로그아웃을 제공합니다. 기존 환경은 `./woonari config migrate-api`, 새 환경은 `./woonari auth init`으로 Python 설정을 준비하고 `./woonari auth status`로 설정 여부를 확인합니다. 신규 인증 표 생성은 관리 명령 `./woonari db init-auth`를 사용합니다. 로컬 네이버 실제 로그인은 확인했으며 카카오·구글과 운영 인증 활성화는 별도 준비가 필요합니다. [설정과 호출 가이드](../docs/social-login.md)
 
 **회원 사주 정보** 그룹의 `GET/PUT/PATCH /v1/auth/me/birth`로 본인의 생년월일·태어난 시/분·성별·양력/음력·윤달 정보를 관리합니다. Bearer 인증이 필요하며 PUT은 최초 저장·전체 교체, PATCH는 저장값의 일부 수정입니다. [입력 예시와 검증 규칙](../docs/social-login.md#회원-사주-정보-저장수정)을 참고하세요.
+
+CR-038의 브라우저 쿠키 API `/v1/auth/browser/me/profiles`는 가족·지인의 관계·별칭·사주를 회원 소유로 저장·조회합니다. `/{profile_id}`는 상세/전체 수정, `/{profile_id}/saju`는 저장된 해당 사주의 만세력입니다. 본인 등록 후 사용할 수 있고 다른 회원의 프로필은404입니다. 기존 본인/Bearer 계약과 계산을 유지합니다. 저장 후 요약 보기와 수정·추가·선택 화면, 요청 형식은 [회원 사주 안내](../docs/member-saju.md)를 참고하세요.

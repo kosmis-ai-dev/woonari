@@ -22,6 +22,8 @@ from app.auth_models import (
     AuthUser,
     MemberBirthProfile,
     OAuthAttempt,
+    SajuProfile,
+    SajuProfileInput,
     SocialIdentity,
     SocialProvider,
     StoredLogin,
@@ -49,9 +51,14 @@ _TABLES = {
     "woonari_auth_birth_profiles": (
         "user_id", "birth_year", "birth_month", "birth_day", "birth_hour", "birth_minute",
         "gender", "calendar", "leap_month", "created_at", "updated_at"
+    ),
+    "woonari_auth_saju_profiles": (
+        "id", "user_id", "relation_text", "alias", "birth_year", "birth_month", "birth_day",
+        "birth_hour", "birth_minute", "gender", "calendar", "leap_month", "created_at", "updated_at"
     )
 }
-_LEGACY_TABLES = tuple(_TABLES)[:-1]
+_SQLITE_VERSIONS = {1: tuple(_TABLES)[:5], 2: tuple(_TABLES)[:6], 3: tuple(_TABLES)}
+_PROFILE_INDEX = "idx_woonari_auth_saju_profiles_owner"
 _BIRTH_FIELDS = ("year", "month", "day", "hour", "minute", "gender", "calendar", "leap_month")
 
 
@@ -122,6 +129,16 @@ class AuthStore(Protocol):
         self, access_hash: str, changes: dict, *, now: int, validator: Callable[[Birth], None]
     ) -> MemberBirthProfile: ...
 
+    def list_saju_profiles(self, access_hash: str, *, now: int) -> list[SajuProfile]: ...
+
+    def get_saju_profile(self, access_hash: str, profile_id: str, *, now: int) -> SajuProfile: ...
+
+    def create_saju_profile(self, access_hash: str, profile: SajuProfileInput, *, now: int) -> SajuProfile: ...
+
+    def update_saju_profile(
+        self, access_hash: str, profile_id: str, profile: SajuProfileInput, *, now: int
+    ) -> SajuProfile: ...
+
 
 def _schema(mysql: bool) -> list[str]:
     text = "VARCHAR(100)" if mysql else "TEXT"
@@ -159,7 +176,15 @@ def _schema(mysql: bool) -> list[str]:
         f"birth_hour {integer} NOT NULL, birth_minute {integer} NOT NULL, "
         "gender VARCHAR(6) NOT NULL, calendar VARCHAR(5) NOT NULL, "
         f"leap_month {integer} NOT NULL, created_at {integer} NOT NULL, updated_at {integer} NOT NULL, "
-        "FOREIGN KEY (user_id) REFERENCES woonari_auth_users(id))" + suffix
+        "FOREIGN KEY (user_id) REFERENCES woonari_auth_users(id))" + suffix,
+        f"CREATE TABLE IF NOT EXISTS woonari_auth_saju_profiles (id {identifier} PRIMARY KEY, "
+        f"user_id {identifier} NOT NULL, relation_text VARCHAR(32) NOT NULL, alias VARCHAR(40) NULL, "
+        f"birth_year {integer} NOT NULL, birth_month {integer} NOT NULL, birth_day {integer} NOT NULL, "
+        f"birth_hour {integer} NOT NULL, birth_minute {integer} NOT NULL, "
+        "gender VARCHAR(6) NOT NULL, calendar VARCHAR(5) NOT NULL, "
+        f"leap_month {integer} NOT NULL, created_at {integer} NOT NULL, updated_at {integer} NOT NULL, "
+        "FOREIGN KEY (user_id) REFERENCES woonari_auth_users(id)"
+        + (f", INDEX {_PROFILE_INDEX} (user_id,created_at,id)" if mysql else "") + ")" + suffix
     ]
 
 
@@ -555,6 +580,102 @@ class _Store:
             self._write_birth(cursor, user_id, birth, now, existing=True)
             return MemberBirthProfile(birth=birth, updated_at=now)
 
+    def _profile_owner(self, cursor: _Cursor, access_hash: str, now: int, *, lock: bool) -> str:
+        user_id = self._birth_user(cursor, access_hash, now, lock=lock)
+        own_birth = self._birth_profile(self._birth_row(cursor, user_id, lock=lock))
+        if own_birth.birth is None:
+            raise DomainError("birth_profile_required", "내 사주 정보를 먼저 등록해 주세요.", 403)
+        return user_id
+
+    @staticmethod
+    def _profile_id(profile_id: str) -> None:
+        try:
+            if str(uuid.UUID(profile_id)) != profile_id:
+                raise ValueError
+        except (ValueError, TypeError, AttributeError):
+            raise DomainError("saju_profile_not_found", "등록한 사주 정보를 찾을 수 없습니다.", 404) from None
+
+    def _profile_row(self, cursor: _Cursor, user_id: str, profile_id: str, *, lock: bool = False) -> dict:
+        cursor.execute(
+            "SELECT id,relation_text,alias,birth_year,birth_month,birth_day,birth_hour,birth_minute,"
+            "gender,calendar,leap_month,created_at,updated_at FROM woonari_auth_saju_profiles "
+            "WHERE id=%s AND user_id=%s" + (self._locked if lock else ""), (profile_id, user_id)
+        )
+        row = cursor.one()
+        if row is None:
+            raise DomainError("saju_profile_not_found", "등록한 사주 정보를 찾을 수 없습니다.", 404)
+        return row
+
+    @staticmethod
+    def _saju_profile(row: dict) -> SajuProfile:
+        try:
+            if str(uuid.UUID(row["id"])) != row["id"]:
+                raise ValueError
+            birth = _Store._birth_profile(row).birth
+            profile = SajuProfile(
+                id=row["id"], relation_text=row["relation_text"], alias=row["alias"], birth=birth,
+                created_at=row["created_at"], updated_at=row["updated_at"]
+            )
+            if profile.relation_text != row["relation_text"] or profile.alias != row["alias"]:
+                raise ValueError
+            return profile
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise _unavailable() from None
+
+    def list_saju_profiles(self, access_hash: str, *, now: int) -> list[SajuProfile]:
+        _hash(access_hash)
+        with self._transaction() as cursor:
+            user_id = self._profile_owner(cursor, access_hash, now, lock=False)
+            cursor.execute(
+                "SELECT id,relation_text,alias,birth_year,birth_month,birth_day,birth_hour,birth_minute,"
+                "gender,calendar,leap_month,created_at,updated_at FROM woonari_auth_saju_profiles "
+                "WHERE user_id=%s ORDER BY created_at,id", (user_id,)
+            )
+            return [self._saju_profile(row) for row in cursor.all()]
+
+    def get_saju_profile(self, access_hash: str, profile_id: str, *, now: int) -> SajuProfile:
+        _hash(access_hash)
+        self._profile_id(profile_id)
+        with self._transaction() as cursor:
+            user_id = self._profile_owner(cursor, access_hash, now, lock=False)
+            return self._saju_profile(self._profile_row(cursor, user_id, profile_id))
+
+    def create_saju_profile(self, access_hash: str, profile: SajuProfileInput, *, now: int) -> SajuProfile:
+        _hash(access_hash)
+        profile = SajuProfileInput.model_validate(profile.model_dump())
+        with self._transaction() as cursor:
+            user_id = self._profile_owner(cursor, access_hash, now, lock=True)
+            profile_id = str(uuid.uuid4())
+            birth = profile.birth
+            cursor.execute(
+                "INSERT INTO woonari_auth_saju_profiles "
+                "(id,user_id,relation_text,alias,birth_year,birth_month,birth_day,birth_hour,birth_minute,"
+                "gender,calendar,leap_month,created_at,updated_at) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (profile_id, user_id, profile.relation_text, profile.alias, birth.year, birth.month,
+                 birth.day, birth.hour, birth.minute, birth.gender, birth.calendar, int(birth.leap_month), now, now)
+            )
+            return self._saju_profile(self._profile_row(cursor, user_id, profile_id))
+
+    def update_saju_profile(
+        self, access_hash: str, profile_id: str, profile: SajuProfileInput, *, now: int
+    ) -> SajuProfile:
+        _hash(access_hash)
+        self._profile_id(profile_id)
+        profile = SajuProfileInput.model_validate(profile.model_dump())
+        with self._transaction() as cursor:
+            user_id = self._profile_owner(cursor, access_hash, now, lock=True)
+            self._saju_profile(self._profile_row(cursor, user_id, profile_id, lock=True))
+            birth = profile.birth
+            cursor.execute(
+                "UPDATE woonari_auth_saju_profiles SET relation_text=%s,alias=%s,birth_year=%s,birth_month=%s,"
+                "birth_day=%s,birth_hour=%s,birth_minute=%s,gender=%s,calendar=%s,leap_month=%s,updated_at=%s "
+                "WHERE id=%s AND user_id=%s",
+                (profile.relation_text, profile.alias, birth.year, birth.month, birth.day, birth.hour,
+                 birth.minute, birth.gender, birth.calendar, int(birth.leap_month), now, profile_id, user_id)
+            )
+            return self._saju_profile(self._profile_row(cursor, user_id, profile_id))
+
     def counts(self) -> dict[str, int]:
         with self._transaction() as cursor:
             result = {}
@@ -607,7 +728,7 @@ class SQLiteAuthStore(_Store):
                 if application_id != _APPLICATION_ID and not (created and application_id == 0):
                     raise _unavailable()
                 existing = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
-                if existing and existing not in (set(_TABLES), set(_LEGACY_TABLES)):
+                if existing and existing not in [set(tables) for tables in _SQLITE_VERSIONS.values()]:
                     raise _unavailable()
                 if not existing:
                     for statement in _schema(False):
@@ -619,13 +740,21 @@ class SQLiteAuthStore(_Store):
                     ):
                         connection.execute(f"CREATE INDEX idx_{table}_{columns} ON {table}({columns})")
                     connection.execute(f"PRAGMA application_id={_APPLICATION_ID}")
-                    connection.execute("PRAGMA user_version=2")
-                elif existing == set(_LEGACY_TABLES):
-                    # Only the exact, marked v1 schema can receive this additive
-                    # migration. Existing users, identities and sessions survive.
-                    self._verify_sqlite(connection, legacy=True)
-                    connection.execute(_schema(False)[-1])
-                    connection.execute("PRAGMA user_version=2")
+                    connection.execute("PRAGMA user_version=3")
+                else:
+                    version = connection.execute("PRAGMA user_version").fetchone()[0]
+                    if version not in _SQLITE_VERSIONS or existing != set(_SQLITE_VERSIONS[version]):
+                        raise _unavailable()
+                    # Verify the exact marked schema before any additive DDL.
+                    # Upgrades preserve all identities, sessions and self births.
+                    self._verify_sqlite(connection, version=version)
+                    for statement in _schema(False)[len(_SQLITE_VERSIONS[version]):]:
+                        connection.execute(statement)
+                    connection.execute("PRAGMA user_version=3")
+                connection.execute(
+                    f"CREATE INDEX IF NOT EXISTS {_PROFILE_INDEX} "
+                    "ON woonari_auth_saju_profiles(user_id,created_at,id)"
+                )
                 self._verify_sqlite(connection)
                 connection.commit()
                 self._initialized = True
@@ -642,19 +771,26 @@ class SQLiteAuthStore(_Store):
                     connection.close()
 
     @staticmethod
-    def _verify_sqlite(connection, *, legacy: bool = False) -> None:
-        if connection.execute("PRAGMA user_version").fetchone()[0] != (1 if legacy else 2):
+    def _verify_sqlite(connection, *, version: int = 3) -> None:
+        if connection.execute("PRAGMA user_version").fetchone()[0] != version:
             raise _unavailable()
         def normalize(sql):
             return " ".join(sql.replace("IF NOT EXISTS ", "").split()).lower()
 
-        tables = list(_TABLES.items())[:len(_LEGACY_TABLES)] if legacy else _TABLES.items()
+        tables = list(_TABLES.items())[:len(_SQLITE_VERSIONS[version])]
         for (table, expected), statement in zip(tables, _schema(False)):
             columns = tuple(row[1] for row in connection.execute(f"PRAGMA table_info({table})"))
             if columns != expected:
                 raise _unavailable()
             stored = connection.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
             if normalize(stored) != normalize(statement):
+                raise _unavailable()
+        if version == 3:
+            indexes = connection.execute("PRAGMA index_list(woonari_auth_saju_profiles)").fetchall()
+            if not any(row[1] == _PROFILE_INDEX and row[2] == 0 for row in indexes):
+                raise _unavailable()
+            indexed = tuple(row[2] for row in connection.execute(f"PRAGMA index_info({_PROFILE_INDEX})"))
+            if indexed != ("user_id", "created_at", "id"):
                 raise _unavailable()
         if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
             raise _unavailable()
@@ -736,6 +872,8 @@ class MySQLAuthStore(_Store):
                 else "varchar(128)" if field in {"code_verifier", "nonce"}
                 else "varchar(100)" if field == "nickname"
                 else "varchar(320)" if field == "email"
+                else "varchar(32)" if field == "relation_text"
+                else "varchar(40)" if field == "alias"
                 else "varchar(6)" if field == "gender"
                 else "varchar(5)" if field == "calendar"
                 else "bigint"
@@ -745,10 +883,10 @@ class MySQLAuthStore(_Store):
                     raise _unavailable()
             elif data_type != expected_type:
                 raise _unavailable()
-            nullable = field in {"nickname", "email", "revoked_at"}
+            nullable = field in {"nickname", "email", "revoked_at", "alias"}
             if (row["Null"] == "YES") != nullable or row["Extra"]:
                 raise _unavailable()
-            if row["Field"] in {"id", "user_id", "session_id", "provider", "subject", "state_hash", "cookie_hash", "access_hash", "refresh_hash", "token_hash", "gender", "calendar"}:
+            if row["Field"] in {"id", "user_id", "session_id", "provider", "subject", "state_hash", "cookie_hash", "access_hash", "refresh_hash", "token_hash", "gender", "calendar", "relation_text", "alias"}:
                 if not str(row["Collation"]).endswith("_bin"):
                     raise _unavailable()
         cursor.execute(f"SHOW INDEX FROM {table}")
@@ -764,10 +902,21 @@ class MySQLAuthStore(_Store):
             "woonari_auth_sessions": {("id",), ("access_hash",), ("refresh_hash",)},
             "woonari_auth_used_refresh": {("token_hash",)},
             "woonari_auth_states": {("state_hash",)},
-            "woonari_auth_birth_profiles": {("user_id",)}
+            "woonari_auth_birth_profiles": {("user_id",)},
+            "woonari_auth_saju_profiles": {("id",)}
         }[table]
         if unique_columns != expected_unique:
             raise _unavailable()
+        if table == "woonari_auth_saju_profiles":
+            if sorted(unique.get("PRIMARY", [])) != [(1, "id")]:
+                raise _unavailable()
+            owner_index = sorted(
+                (int(row["Seq_in_index"]), row["Column_name"])
+                for row in indexes if row["Key_name"] == _PROFILE_INDEX
+                and int(row["Non_unique"]) == 1 and row.get("Sub_part") is None
+            )
+            if owner_index != [(1, "user_id"), (2, "created_at"), (3, "id")]:
+                raise _unavailable()
         cursor.execute(
             "SELECT COLUMN_NAME,REFERENCED_TABLE_NAME,REFERENCED_COLUMN_NAME "
             "FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() "
@@ -778,7 +927,7 @@ class MySQLAuthStore(_Store):
             for row in cursor.all()
         }
         expected_foreign = (
-            {("user_id", "woonari_auth_users", "id")} if table in {"woonari_auth_identities", "woonari_auth_sessions", "woonari_auth_birth_profiles"}
+            {("user_id", "woonari_auth_users", "id")} if table in {"woonari_auth_identities", "woonari_auth_sessions", "woonari_auth_birth_profiles", "woonari_auth_saju_profiles"}
             else {("session_id", "woonari_auth_sessions", "id")} if table == "woonari_auth_used_refresh"
             else set()
         )
@@ -836,8 +985,8 @@ class MySQLAuthStore(_Store):
                 for table, statement in zip(_TABLES, _schema(True)):
                     if table not in existing:
                         cursor.execute(statement)
-                for table in _TABLES:
-                    self._verify_mysql(cursor, table)
+                if not all(self._verify_mysql(cursor, table) for table in _TABLES):
+                    raise _unavailable()
                 # Query indexes before adding to keep repeated initialization safe.
                 for table, column in (
                     ("woonari_auth_sessions", "refresh_expires_at"),

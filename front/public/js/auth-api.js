@@ -11,6 +11,7 @@ const FRONTEND_ORIGINS = new Set([
   "http://localhost:5178", "http://127.0.0.1:5178",
 ]);
 const CSRF_PATTERN = /^[a-f0-9]{64}$/;
+const PROFILE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let refreshFlight;
 let mutationQueue = Promise.resolve();
 
@@ -233,6 +234,13 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
     }
   }
 
+  function profilePath(id) {
+    if (typeof id !== "string" || !PROFILE_ID_PATTERN.test(id)) {
+      throw new AuthApiError("선택한 사주 정보를 다시 확인해 주세요.", "invalid_profile_id");
+    }
+    return `/v1/auth/browser/me/profiles/${id}`;
+  }
+
   return {
     async providers(options) { return readProviders(await request("/v1/auth/browser/providers", options)); },
     session,
@@ -252,5 +260,15 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
     saveBirth(birth, options = {}) { return memberRequest("/v1/auth/browser/me/birth", { ...options, method: "PUT", payload: birth }); },
     patchBirth(changes, options = {}) { return memberRequest("/v1/auth/browser/me/birth", { ...options, method: "PATCH", payload: changes }); },
     getSaju(options) { return memberRequest("/v1/auth/browser/me/saju", options); },
+    // CR-038 / T-063: all family profiles share the existing owner, cookie and CSRF checks.
+    listProfiles(options) { return memberRequest("/v1/auth/browser/me/profiles", options); },
+    getProfile(id, options) { return memberRequest(profilePath(id), options); },
+    createProfile(profile, options = {}) {
+      return memberRequest("/v1/auth/browser/me/profiles", { ...options, method: "POST", payload: profile });
+    },
+    updateProfile(id, profile, options = {}) {
+      return memberRequest(profilePath(id), { ...options, method: "PUT", payload: profile });
+    },
+    getProfileSaju(id, options) { return memberRequest(`${profilePath(id)}/saju`, options); },
   };
 }

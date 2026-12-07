@@ -128,4 +128,4 @@ CR-013 / T-027: `AI_PROVIDER=bedrock`은 명시한 `BEDROCK_AUTH_MODE`만 사용
 
 ## 소셜 로그인 전용 설정 · CR-022
 
-기존 환경은 `./woonari config migrate-api`, 새 환경은 `./woonari auth init`으로 `python_api/.env`를 준비하고 `./woonari auth status`로 설정 여부를 확인합니다. 공식 실행기는 외부 환경변수나 다른 프로젝트의 OAuth 키를 가져오지 않습니다. MySQL `woonari`의 신규 `woonari_auth_*` 6개 표만 사용하며 초기 생성·회원 사주 표 추가는 관리 명령 `./woonari db init-auth`, API 런타임은 읽기 전용 스키마 검증입니다. 기존5개 표의 회원·세션을 보존하고 과거 회원 데이터를 이관하지 않습니다. 실제 제공자 로그인과 운영 배포는 별도 확인이 필요합니다. [소셜 로그인 가이드](social-login.md)를 참고하세요.
+기존 환경은 `./woonari config migrate-api`, 새 환경은 `./woonari auth init`으로 `python_api/.env`를 준비하고 `./woonari auth status`로 설정 여부를 확인합니다. 공식 실행기는 외부 환경변수나 다른 프로젝트의 OAuth 키를 가져오지 않습니다. MySQL `woonari`의 전용 `woonari_auth_*` 7개 표를 사용하며 본인 사주와 가족·지인 사주를 별도로 저장합니다. 초기 생성·표 추가는 Python Settings의 동일한 TLS 연결을 사용하는 관리 명령 `./woonari db init-auth`, API 런타임은 읽기 전용 스키마 검증입니다. 기존 회원·세션·본인 사주를 보존하고 과거 회원 데이터를 이관하지 않습니다. 로컬 네이버 실제 로그인은 확인했으며 다른 제공자와 운영 인증 활성화는 별도 확인이 필요합니다. [소셜 로그인 가이드](social-login.md)를 참고하세요.

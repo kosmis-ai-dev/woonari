@@ -7,12 +7,14 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 import auth_setup as setup
 import isolated_db
 import project_context
 import pytest
+from app import config as configuration_module
 from app.errors import DomainError
 
 
@@ -163,37 +165,46 @@ def test_canonical_symlink_is_rejected_without_changing_target(providers_file, t
 
 
 @pytest.mark.parametrize("configuration", [
-    {"database": "different_project", "manse_backend": "mysql"},
-    {"database": "", "manse_backend": "mysql"},
-    {"database": "woonari", "manse_backend": "sqlite"}
+    {"woonari_db_name": "different_project", "woonari_db_backend": "mysql"},
+    {"woonari_db_name": "", "woonari_db_backend": "mysql"},
+    {"woonari_db_name": "woonari", "woonari_db_backend": "sqlite"}
 ])
 def test_database_setup_refuses_any_fallback_or_other_database(configuration, monkeypatch):
     connector = Mock()
     store_factory = Mock()
-    monkeypatch.setattr(isolated_db, "database_config", lambda: configuration)
+    monkeypatch.setattr(setup, "get_settings", lambda: SimpleNamespace(**configuration))
     monkeypatch.setattr(isolated_db, "mysql_connector", connector)
-    monkeypatch.setattr(setup, "MySQLAuthStore", store_factory)
+    monkeypatch.setattr(setup, "build_mysql_runtime", store_factory)
     with pytest.raises(RuntimeError, match="woonari MySQL"):
         setup.initialize_database()
     connector.assert_not_called()
     store_factory.assert_not_called()
 
 
-def test_database_setup_uses_only_project_woonari_connector_and_value_free_counts(monkeypatch, capsys):
-    monkeypatch.setattr(isolated_db, "database_config", lambda: {
-        "database": "woonari", "manse_backend": "mysql"
-    })
-    connection_factory = object()
-    connector = Mock(return_value=connection_factory)
+def test_database_setup_uses_python_settings_without_legacy_secrets_and_value_free_counts(monkeypatch, capsys, providers_file):
+    setup.PYTHON_ENV_FILE.write_text(
+        "WOONARI_DB_BACKEND=mysql\nWOONARI_DB_NAME=woonari\n"
+        "WOONARI_DB_HOST=canonical.example.invalid\nWOONARI_DB_PASSWORD='unit-$literal'\n"
+    )
+    setup.PYTHON_ENV_FILE.chmod(0o600)
+    monkeypatch.setattr(configuration_module, "DEFAULT_ENV_FILE", setup.PYTHON_ENV_FILE)
+    for key in ("WOONARI_DB_BACKEND", "WOONARI_DB_NAME", "WOONARI_DB_HOST", "WOONARI_DB_PASSWORD"):
+        monkeypatch.delenv(key, raising=False)
+    connector = Mock(side_effect=AssertionError("Legacy secret connector is forbidden"))
     monkeypatch.setattr(isolated_db, "mysql_connector", connector)
-    counts = {"woonari_auth_users": 0, "woonari_auth_identities": 0, "woonari_auth_sessions": 0}
+    monkeypatch.setattr(isolated_db, "database_config", connector)
+    counts = {"woonari_auth_users": 0, "woonari_auth_saju_profiles": 0}
     store = Mock()
     store.counts.return_value = counts
     store_factory = Mock(return_value=store)
-    monkeypatch.setattr(setup, "MySQLAuthStore", store_factory)
+    monkeypatch.setattr(setup, "build_mysql_runtime", store_factory)
     assert setup.main(["init-db"]) == 0
-    connector.assert_called_once_with("woonari")
-    store_factory.assert_called_once_with(connection_factory)
+    connector.assert_not_called()
+    settings = store_factory.call_args.args[0]
+    assert settings.woonari_db_backend == "mysql" and settings.woonari_db_name == "woonari"
+    assert settings.woonari_db_host == "canonical.example.invalid"
+    assert settings.woonari_db_password.get_secret_value() == "unit-$literal"
+    store_factory.assert_called_once_with(settings)
     store.initialize.assert_called_once_with()
     store.counts.assert_called_once_with()
     value = json.loads(capsys.readouterr().out)
@@ -201,13 +212,12 @@ def test_database_setup_uses_only_project_woonari_connector_and_value_free_count
 
 
 def test_database_schema_failure_is_not_replaced_with_a_local_store(monkeypatch):
-    monkeypatch.setattr(isolated_db, "database_config", lambda: {
-        "database": "woonari", "manse_backend": "mysql"
-    })
-    monkeypatch.setattr(isolated_db, "mysql_connector", Mock(return_value=object()))
+    monkeypatch.setattr(setup, "get_settings", lambda: SimpleNamespace(
+        woonari_db_name="woonari", woonari_db_backend="mysql"
+    ))
     store = Mock()
     store.initialize.side_effect = DomainError("auth_storage_unavailable", "인증 저장소를 확인하세요.", 503)
-    monkeypatch.setattr(setup, "MySQLAuthStore", Mock(return_value=store))
+    monkeypatch.setattr(setup, "build_mysql_runtime", Mock(return_value=store))
     with pytest.raises(DomainError) as error:
         setup.initialize_database()
     assert error.value.status == 503

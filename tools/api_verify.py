@@ -1,4 +1,4 @@
-"""CR-028 / T-048·T-049: verify public HTTPS without AI unless --ai is explicit.
+"""CR-028 / T-048·T-049, CR-038 / T-064: verify public HTTPS without implicit AI.
 
 No credentials, birth values, response prose or upstream errors are printed or
 saved. The optional AI request is sent at most once, without automatic retries.
@@ -40,6 +40,9 @@ PATHS = (
     "/v1/un/studentluck", "/v1/un/humanorganizationmanagement",
 )
 YEARLY_PATH = "/v1/fortunes/yearly"
+PUBLIC_AUTH_READINESS_PATHS = frozenset({
+    "/v1/auth/browser/providers", "/v1/auth/browser/session",
+})
 MAX_JSON_BYTES = 8 * 1024 * 1024
 
 
@@ -303,9 +306,14 @@ def run_verification(client, function_url, *, ai=False):
     status, _, document = _request(client, "GET", BASE_URL + "/openapi.json")
     schema_valid = status == 200 and isinstance(document, dict) and isinstance(document.get("paths"), dict)
     record("openapi", status, schema_valid)
-    record("member_routes_disabled", status, schema_valid and not any(
-        path.startswith("/v1/auth/") for path in document["paths"]
-    ))
+    # Disabled member login keeps only the two CR-032 public readiness GETs.
+    # Do not accept a missing legacy surface or any extra/private auth method.
+    auth_paths = {
+        path for path in document["paths"] if path == "/v1/auth" or path.startswith("/v1/auth/")
+    } if schema_valid else set()
+    record("member_routes_disabled", status, schema_valid and auth_paths == PUBLIC_AUTH_READINESS_PATHS
+           and all(isinstance(document["paths"][path], dict) and set(document["paths"][path]) == {"get"}
+                   and isinstance(document["paths"][path]["get"], dict) for path in auth_paths))
     status, _, data = _request(client, "GET", BASE_URL + "/v1/ai-usage")
     report["quota_before"] = _quota(data) if status == 200 else None
     record("quota_before", status, report["quota_before"] is not None)
@@ -317,7 +325,7 @@ def run_verification(client, function_url, *, ai=False):
     allowed_methods = {part.strip().upper() for part in headers.get("access-control-allow-methods", "").split(",")}
     record("cors_preflight", status, status in {200, 204} and headers.get("access-control-allow-origin") == ORIGIN
            and {"content-type", "x-amz-content-sha256"} <= allowed_headers and "POST" in allowed_methods
-           and headers.get("access-control-allow-credentials", "").lower() != "true")
+           and headers.get("access-control-allow-credentials") == "true")
     status, _, _ = _request(client, "GET", function_url + "health")
     record("unsigned_function_url_denied", status, status == 403)
 

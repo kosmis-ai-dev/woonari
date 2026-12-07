@@ -19,6 +19,9 @@ from app.auth_models import (
     MemberBirthProfile,
     ProviderInfo,
     ProviderList,
+    SajuProfile,
+    SajuProfileInput,
+    SajuProfileList,
     SocialProvider,
     StoredLogin,
 )
@@ -27,7 +30,7 @@ from app.auth_settings import AuthSettings
 from app.auth_store import AuthStore
 from app.calendar import KST, calculate_saju, solar_birth
 from app.errors import DomainError
-from app.models import Birth
+from app.models import Birth, SajuResult
 
 STATE_SECONDS = 10 * 60
 _OPAQUE = re.compile(r"[A-Za-z0-9_-]{40,128}\Z")
@@ -203,3 +206,37 @@ class AuthService:
             changes.model_dump(exclude_unset=True), now=self.clock(),
             validator=self._validate_member_birth
         )
+
+    async def list_saju_profiles(self, access_token: str) -> SajuProfileList:
+        if not _valid_token(access_token, "wn_at_"):
+            raise DomainError("unauthorized", "유효한 로그인 토큰이 필요합니다.", 401)
+        items = await run_in_threadpool(self.store.list_saju_profiles, token_hash(access_token), now=self.clock())
+        return SajuProfileList(items=items)
+
+    async def get_saju_profile(self, access_token: str, profile_id: str) -> SajuProfile:
+        if not _valid_token(access_token, "wn_at_"):
+            raise DomainError("unauthorized", "유효한 로그인 토큰이 필요합니다.", 401)
+        return await run_in_threadpool(
+            self.store.get_saju_profile, token_hash(access_token), profile_id, now=self.clock()
+        )
+
+    async def create_saju_profile(self, access_token: str, profile: SajuProfileInput) -> SajuProfile:
+        own = await self.get_birth(access_token)
+        if own.birth is None:
+            raise DomainError("birth_profile_required", "내 사주 정보를 먼저 등록해 주세요.", 403)
+        await run_in_threadpool(self._validate_member_birth, profile.birth)
+        # Reauthenticate inside the write transaction after calendar validation.
+        return await run_in_threadpool(
+            self.store.create_saju_profile, token_hash(access_token), profile, now=self.clock()
+        )
+
+    async def update_saju_profile(self, access_token: str, profile_id: str, profile: SajuProfileInput) -> SajuProfile:
+        await self.get_saju_profile(access_token, profile_id)
+        await run_in_threadpool(self._validate_member_birth, profile.birth)
+        return await run_in_threadpool(
+            self.store.update_saju_profile, token_hash(access_token), profile_id, profile, now=self.clock()
+        )
+
+    async def get_profile_saju(self, access_token: str, profile_id: str) -> SajuResult:
+        profile = await self.get_saju_profile(access_token, profile_id)
+        return await run_in_threadpool(calculate_saju, profile.birth, profile="dotong")

@@ -121,7 +121,14 @@ CloudFront OAC의 `always` 서명은 Authorization 헤더를 AWS 서명으로 �
 | `PUT /v1/auth/browser/me/birth` | 본인 사주 최초 등록·전체 수정 |
 | `PATCH /v1/auth/browser/me/birth` | 본인 사주 일부 수정 |
 | `GET /v1/auth/browser/me/saju` | 저장된 본인 사주로 계산한 만세력 |
+| `GET /v1/auth/browser/me/profiles` | 회원 소유 가족·지인 사주 목록 |
+| `POST /v1/auth/browser/me/profiles` | 관계·별칭과 사주 추가 |
+| `GET /v1/auth/browser/me/profiles/{profile_id}` | 추가한 사주 조회 |
+| `PUT /v1/auth/browser/me/profiles/{profile_id}` | 추가한 사주 전체 수정 |
+| `GET /v1/auth/browser/me/profiles/{profile_id}/saju` | 선택한 사주의 만세력 |
 
 인증된 세션의 CSRF는 액세스 쿠키에 묶습니다. 사주 변경은 같은 액세스 쿠키로 회원을 식별합니다. 액세스가 만료된 익명 세션은 형식이 맞는 리프레시 쿠키가 있을 때만 갱신용 확인값을 제공하며, 이 상태를 로그인 성공으로 표시하지 않습니다. 실제 갱신은 저장소의 유효기간·폐기·회전 검증을 통과해야 합니다. 로그아웃은 검증한 확인값의 토큰에 해당하는 세션만 폐기하고 두 쿠키를 지웁니다.
 
 자동 갱신과 저장/로그아웃은 같은 Web Lock에서 직렬화합니다. 잠금 안에서 세션을 다시 읽어 다른 탭이 먼저 갱신했다면 재사용하지 않습니다. www는 인증 초기화 전에 같은 페이지의 woonari.com으로 고정 이동해 두 별칭의 갱신 잠금을 합칩니다. Web Locks가 없는 브라우저는 자동 갱신하지 않고 다시 로그인합니다. 사주 저장은 현재 회원과 폼의 회원이 같은지 확인하며401·403·timeout에 자동 재전송하지 않습니다.
+
+CR-038의 추가 사주는 본인 등록을 완료한 회원이 사용합니다. 모든 목록·상세·수정·계산은 쿠키 소유자에 묶고 다른 회원의 프로필은404로 처리합니다. UUID 프로필 ID 외에 회원 ID를 받지 않습니다. 본인 API는 유지하며 추가 사주를 수정해도 본인 사주를 덮어쓰지 않습니다. 저장 후 요약 보기·수정/취소·가족/지인 선택 화면은 [회원 사주 안내](member-saju.md)를 참고하세요.

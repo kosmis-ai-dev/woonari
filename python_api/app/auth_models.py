@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import ConfigDict, Field, SecretStr, model_validator
+from pydantic import ConfigDict, Field, SecretStr, field_validator, model_validator
 
 from app.models import Birth, Model
 
@@ -95,6 +95,36 @@ class BirthProfilePatch(Model):
         if not self.model_fields_set:
             raise ValueError("수정할 항목을 하나 이상 입력하세요.")
         return self
+
+
+class SajuProfileInput(Model):
+    """CR-038 / T-062: a member's family or acquaintance birth input."""
+
+    model_config = ConfigDict(title="가족·지인 사주 등록·수정")
+    relation_text: str = Field(strict=True, min_length=1, max_length=32, description="배우자, 형, 친구처럼 표시할 관계·호칭입니다.")
+    alias: str | None = Field(default=None, strict=True, min_length=1, max_length=40, description="이름 대신 표시할 별칭·이니셜입니다. 생략하거나 null로 둘 수 있습니다.")
+    birth: Birth
+
+    @field_validator("relation_text", "alias", mode="before")
+    @classmethod
+    def trim_labels(cls, value):
+        if isinstance(value, str):
+            if any(ord(character) < 32 or ord(character) == 127 for character in value):
+                raise ValueError("관계와 별칭에는 제어 문자를 사용할 수 없습니다.")
+            return value.strip()
+        return value
+
+
+class SajuProfile(SajuProfileInput):
+    model_config = ConfigDict(title="저장된 가족·지인 사주")
+    id: str
+    created_at: int = Field(ge=0)
+    updated_at: int = Field(ge=0)
+
+
+class SajuProfileList(Model):
+    model_config = ConfigDict(title="내가 등록한 가족·지인 사주 목록")
+    items: list[SajuProfile]
 
 
 @dataclass(frozen=True)

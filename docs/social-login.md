@@ -123,7 +123,7 @@ PATCH는 보낸 항목만 기존 값과 합쳐 검증합니다. `0`과 `false`�
 
 ## DB·검증
 
-API 런타임은 Python 설정의 `WOONARI_DB_BACKEND=mysql`과 `WOONARI_DB_*`로 MySQL `woonari`에 직접 접속하며 TLS 인증서와 호스트명을 검증합니다. 시작 시 인증 스키마를 읽기 전용으로 확인하고 AI 클라이언트를 준비합니다. 신규 설치와 기존5개 표에서의 확장은 관리 명령 `./woonari db init-auth`로 다음 인증 전용 표6개를 생성·검증합니다. 이 관리 명령은 기존 전용 DB 설정·Secrets Manager 연결을 사용하며 API 런타임과 구분합니다.
+API 런타임은 Python 설정의 `WOONARI_DB_BACKEND=mysql`과 `WOONARI_DB_*`로 MySQL `woonari`에 직접 접속하며 TLS 인증서와 호스트명을 검증합니다. 시작 시 인증 스키마를 읽기 전용으로 확인하고 AI 클라이언트를 준비합니다. 신규 설치와 기존 인증 표에서의 확장은 관리 명령 `./woonari db init-auth`로 다음 인증 전용 표7개를 생성·검증합니다. 이 관리 명령도 Python Settings의 동일한 전용 DB 설정·TLS 연결을 사용하며 기존 전용 Secrets Manager는 명시적인 설정 이관·다른 관리 작업에 보존합니다.
 
 - `woonari_auth_users`
 - `woonari_auth_identities`
@@ -131,8 +131,9 @@ API 런타임은 Python 설정의 `WOONARI_DB_BACKEND=mysql`과 `WOONARI_DB_*`�
 - `woonari_auth_used_refresh`
 - `woonari_auth_states`
 - `woonari_auth_birth_profiles` — 회원별 사주 입력 정보
+- `woonari_auth_saju_profiles` — 회원 소유 가족·지인의 관계·별칭·사주 입력 정보
 
-회원 사주 입력은 별도 표에 저장하며 기존5개 인증 표의 회원·세션을 초기화하지 않습니다. 런타임은 스키마를 검증하며 자동 변경하지 않습니다. 과거 회원을 가져오거나 기존 운세 자료를 바꾸지 않습니다. 독립 개발·테스트용 SQLite는 상태 경로의 `auth/`에 저장하며 로컬 기본 경로는 `.local/woonari/auth/`입니다. 기존5개 표의 DB는 데이터 보존 방식으로 확장합니다. 운영은 SQLite를 허용하지 않으며 MySQL 실패 시 SQLite로 대체하지 않습니다.
+회원 사주와 가족·지인은 별도 표에 저장하며 기존 회원·세션·본인 사주를 초기화하지 않습니다. 런타임은 스키마를 검증하며 자동 변경하지 않습니다. 과거 회원을 가져오거나 기존 운세 자료를 바꾸지 않습니다. 독립 개발·테스트용 SQLite는 상태 경로의 `auth/`에 저장하며 로컬 기본 경로는 `.local/woonari/auth/`입니다. 기존 v1(5개 표)·v2(6개 표) DB는 정확한 스키마를 검증하고 데이터를 보존해 v3으로 확장합니다. 운영은 SQLite를 허용하지 않으며 MySQL 실패 시 SQLite로 대체하지 않습니다.
 
 제공자 토큰은 저장하지 않고 자체 토큰은 해시만 저장합니다. State는10분 유효·브라우저/제공자 바인딩·일회성을 적용합니다. PKCE를 사용하며 Google·Naver ID 토큰의 서명·발급자·대상·만료·nonce를 검증합니다. 외부 오류 원문·키를 응답에 넣지 않습니다. 공식 실행기는 인증 코드가 포함될 수 있는 접근 로그를 출력하지 않습니다.
 

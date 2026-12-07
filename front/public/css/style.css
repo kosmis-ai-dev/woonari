@@ -156,6 +156,49 @@ a {
 .member-title { margin: 0 0 12px; font-family: var(--font-display); font-size: 1.6rem; }
 .member-status { line-height: 1.75; font-size: 0.92rem; }
 .member-guest .btn { margin-top: 18px; width: 100%; }
+.member-main { --member-teal: #176d70; --member-teal-soft: #e8f2ef; }
+.member-profiles { margin: 26px 0 20px; }
+.member-section-heading,
+.member-summary-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.member-section-heading h2 { margin: 0; font-size: 0.95rem; }
+.member-profile-add.btn { flex-shrink: 0; min-height: 40px; padding: 9px 12px; border: 1px solid #176d7033; color: var(--member-teal); background: #f3f9f6; font-size: 0.78rem; box-shadow: none; }
+.member-profile-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 14px; }
+.member-profile-choice {
+  position: relative; display: grid; align-content: start; gap: 6px; min-width: 0; min-height: 80px;
+  padding: 14px 15px; border: 1px solid #e1d8d3; border-radius: 17px; background: #fffaf7;
+  color: var(--rose-ink); font: inherit; text-align: left; cursor: pointer;
+}
+.member-profile-choice.is-selected { border-color: var(--member-teal); background: var(--member-teal-soft); box-shadow: inset 0 0 0 1px var(--member-teal); }
+.member-profile-choice.is-selected::after { content: "선택됨"; position: absolute; top: 12px; right: 11px; font-size: 0.6rem; color: var(--member-teal); }
+.member-choice-caption { padding-right: 34px; color: var(--rose-mid); font-size: 0.68rem; line-height: 1.5; }
+.member-profile-choice.is-selected .member-choice-caption { color: var(--member-teal); }
+.member-choice-name { font-size: 0.94rem; line-height: 1.55; font-weight: 600; overflow-wrap: anywhere; }
+.member-profile-summary {
+  position: relative; overflow: hidden; padding: 23px 20px 18px; border: 1px solid #bed2cc;
+  border-radius: 22px; background: linear-gradient(125deg, #f1f7f2, #fffbf6 75%);
+  box-shadow: 0 7px 20px #176d7007;
+}
+.member-profile-summary::before { content: ""; position: absolute; top: 22px; bottom: 22px; left: 0; width: 4px; border-radius: 0 4px 4px 0; background: var(--member-teal); }
+.member-summary-eyebrow { margin: 0 0 7px; color: var(--member-teal); font-size: 0.7rem; letter-spacing: 0.03em; }
+.member-summary-name { min-width: 0; margin: 0; font-family: var(--font-display); font-size: 1.4rem; line-height: 1.5; overflow-wrap: anywhere; }
+.member-profile-edit.btn { flex-shrink: 0; min-height: 38px; padding: 8px 14px; border: 1px solid #bfd3cc; background: #ffffffb3; color: var(--member-teal); font-size: 0.78rem; box-shadow: none; }
+.member-summary-details { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 18px 10px; margin: 22px 0 17px; }
+.member-summary-details div { min-width: 0; }
+.member-summary-details dt { margin-bottom: 6px; color: #64766e; font-size: 0.71rem; }
+.member-summary-details dd { margin: 0; font-size: 0.95rem; line-height: 1.5; font-weight: 500; overflow-wrap: anywhere; }
+.member-summary-note { margin: 0; padding-top: 14px; border-top: 1px solid #cddbd3; font-size: 0.7rem; color: #64766e; line-height: 1.7; }
+.member-list-error,
+.member-manse-error { margin: 15px 0 8px; padding: 12px 14px; border-radius: 12px; background: #f8f0e5; font-size: 0.81rem; line-height: 1.7; }
+.member-profiles-retry.btn,
+.member-manse-retry.btn { width: 100%; margin: 6px 0 12px; font-size: 0.82rem; }
+.member-profile-fields { display: grid; gap: 13px; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid #e6ddd7; }
+.member-relation-suggestions { display: flex; flex-wrap: wrap; gap: 7px; }
+.member-relation-suggestions button { padding: 7px 11px; min-height: 34px; border: 1px solid #cedbd3; border-radius: 20px; background: #f0f6f1; color: var(--member-teal); font: inherit; font-size: 0.74rem; cursor: pointer; }
+.member-edit-cancel.btn { width: 100%; margin-top: 0; }
+.member-main .member-save.btn { color: #fff; background: var(--member-teal); box-shadow: 0 4px 12px #176d701c; }
+.member-main :is(.member-profile-choice, .member-profile-add, .member-profile-edit, .member-relation-suggestions button, .member-save, .member-edit-cancel):focus-visible { outline: 3px solid #4a9698; outline-offset: 3px; }
+.member-main button:disabled { cursor: progress; opacity: 0.55; }
+.member-main fieldset:disabled .member-relation-suggestions button { cursor: progress; }
 .member-editor,
 .member-manse-card { margin-top: 24px; padding: 18px; border: 1px solid #ead2d7; border-radius: 22px; background: #fffaf9; }
 .member-editor h2,
@@ -245,6 +288,14 @@ a {
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 @media (max-width: 380px) {
+  .member-profile-summary { padding: 20px 16px 17px; }
+  .member-summary-details { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 17px 8px; }
+  .member-summary-details dd { font-size: 0.82rem; }
+  .member-summary-name { font-size: 1.2rem; }
+  .member-profile-choice { padding: 13px 11px; }
+  .member-choice-name { font-size: 0.84rem; }
+  .member-profile-choice.is-selected::after { top: 13px; right: 8px; font-size: 0.55rem; }
+  .member-profile-add.btn { padding: 9px 10px; font-size: 0.73rem; }
   .member-pillars.pillar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .member-pillars.pillar-grid dd { font-size: 1.08rem; }
   .member-elements-chart { grid-template-columns: minmax(90px, 0.9fr) minmax(0, 1.1fr); gap: 13px; padding: 18px 12px; }

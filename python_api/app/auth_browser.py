@@ -7,6 +7,7 @@ import hmac
 import re
 from dataclasses import dataclass
 from urllib.parse import urlencode, urlsplit
+from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -16,6 +17,9 @@ from app.auth_models import (
     BirthProfilePatch,
     LogoutResult,
     MemberBirthProfile,
+    SajuProfile,
+    SajuProfileInput,
+    SajuProfileList,
     SocialProvider,
 )
 from app.auth_service import STATE_SECONDS, AuthService, cookie_name, is_refresh_token
@@ -360,6 +364,27 @@ def browser_auth_router(*, enabled: bool) -> APIRouter:
     @router.get("/me/saju", response_model=PublicSajuResult, summary="내 저장 정보로 만세력 보기")
     async def own_saju(request: Request):
         result = await request.app.state.auth_service.get_saved_saju(owner_access(request))
+        return saju_result(result)
+
+    @router.get("/me/profiles", response_model=SajuProfileList, summary="내 가족·지인 사주 목록")
+    async def list_profiles(request: Request) -> SajuProfileList:
+        return await request.app.state.auth_service.list_saju_profiles(owner_access(request))
+
+    @router.post("/me/profiles", response_model=SajuProfile, status_code=201, summary="가족·지인 사주 추가")
+    async def create_profile(request: Request, body: SajuProfileInput) -> SajuProfile:
+        return await request.app.state.auth_service.create_saju_profile(owner_access(request, write=True), body)
+
+    @router.get("/me/profiles/{profile_id}", response_model=SajuProfile, summary="내가 등록한 사주 조회")
+    async def get_profile(request: Request, profile_id: UUID) -> SajuProfile:
+        return await request.app.state.auth_service.get_saju_profile(owner_access(request), str(profile_id))
+
+    @router.put("/me/profiles/{profile_id}", response_model=SajuProfile, summary="가족·지인 사주 전체 수정")
+    async def update_profile(request: Request, profile_id: UUID, body: SajuProfileInput) -> SajuProfile:
+        return await request.app.state.auth_service.update_saju_profile(owner_access(request, write=True), str(profile_id), body)
+
+    @router.get("/me/profiles/{profile_id}/saju", response_model=PublicSajuResult, summary="등록한 가족·지인의 만세력 보기")
+    async def profile_saju(request: Request, profile_id: UUID) -> PublicSajuResult:
+        result = await request.app.state.auth_service.get_profile_saju(owner_access(request), str(profile_id))
         return saju_result(result)
 
     return router

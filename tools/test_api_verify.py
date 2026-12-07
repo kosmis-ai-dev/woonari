@@ -1,4 +1,4 @@
-"""CR-028: public deployment checks must never silently consume AI budget."""
+"""CR-028 / CR-038 T-064: deployment checks preserve auth policy and AI budget."""
 
 import copy
 import hashlib
@@ -26,7 +26,10 @@ QUOTA = {
 def document():
     birth = {"year": 1990, "month": 5, "day": 17, "hour": 14, "minute": 30,
              "calendar": "solar", "gender": "male"}
-    paths = {}
+    paths = {
+        "/v1/auth/browser/providers": {"get": {}},
+        "/v1/auth/browser/session": {"get": {}},
+    }
     for path in verify.PATHS:
         example = {"birth": copy.deepcopy(birth), "target_date": "2026-11-18", "include_ai": True}
         if path.startswith("/v1/un/"):
@@ -49,11 +52,17 @@ def public_result(*, ai=False):
 
 
 def mock_client(*, ai_status=200, missing_path=None, cors_origin=verify.ORIGIN,
+                cors_credentials="true", cors_headers="Content-Type, X-Amz-Content-Sha256",
+                cors_methods="GET, POST, OPTIONS", auth_paths=None,
                 direct_status=403, remaining=96, private_routes=False, timeout_ai=False):
     calls = []
     schema = document()
     if missing_path:
         del schema["paths"][missing_path]
+    if auth_paths is not None:
+        for path in verify.PUBLIC_AUTH_READINESS_PATHS:
+            del schema["paths"][path]
+        schema["paths"].update(copy.deepcopy(auth_paths))
     if private_routes:
         schema["paths"]["/v1/auth/me"] = {"get": {}}
     quota = {**QUOTA, "remaining": remaining, "used": 100 - remaining}
@@ -66,11 +75,14 @@ def mock_client(*, ai_status=200, missing_path=None, cors_origin=verify.ORIGIN,
         assert request.url.host == "api.woonari.com" and request.url.scheme == "https"
         if request.method == "OPTIONS":
             assert request.headers["origin"] == verify.ORIGIN
-            return httpx.Response(200, headers={
+            headers = {
                 "access-control-allow-origin": cors_origin,
-                "access-control-allow-headers": "Content-Type, X-Amz-Content-Sha256",
-                "access-control-allow-methods": "GET, POST, OPTIONS",
-            })
+                "access-control-allow-headers": cors_headers,
+                "access-control-allow-methods": cors_methods,
+            }
+            if cors_credentials is not None:
+                headers["access-control-allow-credentials"] = cors_credentials
+            return httpx.Response(200, headers=headers)
         if request.url.path == "/health":
             return httpx.Response(200, json={"status": "ok", "calendar_backend": "mysql", "ai_configured": True})
         if request.url.path == "/openapi.json":
@@ -92,6 +104,9 @@ def mock_client(*, ai_status=200, missing_path=None, cors_origin=verify.ORIGIN,
 
 
 def test_all_frontend_services_are_covered_and_default_is_calculation_only():
+    assert verify.PUBLIC_AUTH_READINESS_PATHS == {
+        "/v1/auth/browser/providers", "/v1/auth/browser/session",
+    }
     frontend = (verify.STATE.parents[1] / "front/public/js/services.js").read_text()
     assert set(re.findall(r'path: "([^"]+)"', frontend)) == set(verify.PATHS)
     client, calls = mock_client()
@@ -134,6 +149,60 @@ def test_failed_acceptance_or_exhausted_quota_skips_ai(changes):
     with client:
         report = verify.run_verification(client, FUNCTION_URL, ai=True)
     assert report["ok"] is False and report["ai"]["requests"] == 0
+    assert all(not json.loads(request.content)["include_ai"] for request in calls if request.method == "POST")
+
+
+@pytest.mark.parametrize("change", [
+    "legacy_absent", "missing_session", "private_read", "extra_readiness", "private_write",
+    "readiness_post", "readiness_put", "invalid_get", "auth_root", "trailing_slash",
+])
+def test_disabled_auth_allows_only_both_exact_readiness_gets_and_never_private_routes(change):
+    paths = {
+        "/v1/auth/browser/providers": {"get": {}},
+        "/v1/auth/browser/session": {"get": {}},
+    }
+    if change == "legacy_absent":
+        paths = {}
+    elif change == "missing_session":
+        del paths["/v1/auth/browser/session"]
+    elif change == "readiness_post":
+        paths["/v1/auth/browser/providers"]["post"] = {}
+    elif change == "readiness_put":
+        paths["/v1/auth/browser/session"]["put"] = {}
+    elif change == "invalid_get":
+        paths["/v1/auth/browser/session"]["get"] = None
+    else:
+        path, method = {
+            "private_read": ("/v1/auth/browser/me/birth", "get"),
+            "extra_readiness": ("/v1/auth/browser/readiness", "get"),
+            "private_write": ("/v1/auth/browser/me/profiles", "post"),
+            "auth_root": ("/v1/auth", "get"),
+            "trailing_slash": ("/v1/auth/browser/session/", "get"),
+        }[change]
+        paths[path] = {method: {}}
+    client, calls = mock_client(auth_paths=paths)
+    with client:
+        report = verify.run_verification(client, FUNCTION_URL, ai=True)
+    check = next(item for item in report["checks"] if item["name"] == "member_routes_disabled")
+    assert check["ok"] is False and report["ok"] is False
+    assert report["ai"]["requests"] == 0
+    assert all(not json.loads(request.content)["include_ai"] for request in calls if request.method == "POST")
+
+
+@pytest.mark.parametrize("changes", [
+    {"cors_credentials": "false"}, {"cors_credentials": None}, {"cors_credentials": "TRUE"},
+    {"cors_origin": "*"}, {"cors_origin": "https://foreign.invalid"},
+    {"cors_origin": "http://woonari.com"}, {"cors_origin": "https://woonari.com, https://foreign.invalid"},
+    {"cors_headers": "Content-Type"}, {"cors_headers": "X-Amz-Content-Sha256"},
+    {"cors_methods": "GET, OPTIONS"},
+])
+def test_cors_requires_the_exact_public_origin_credentials_and_both_json_headers(changes):
+    client, calls = mock_client(**changes)
+    with client:
+        report = verify.run_verification(client, FUNCTION_URL, ai=True)
+    check = next(item for item in report["checks"] if item["name"] == "cors_preflight")
+    assert check["ok"] is False and report["ok"] is False
+    assert report["ai"]["requests"] == 0
     assert all(not json.loads(request.content)["include_ai"] for request in calls if request.method == "POST")
 
 

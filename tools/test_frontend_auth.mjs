@@ -78,6 +78,95 @@ test("browser auth uses cookies and logout hashes exactly '{}' without a bearer 
   assert.equal(options.headers["x-amz-content-sha256"], createHash("sha256").update("{}").digest("hex"));
 });
 
+test("additional profiles use only fixed owner routes and hash the exact protected JSON body", async () => {
+  const id = "123e4567-e89b-42d3-a456-426614174000";
+  const birth = { year: 1990, month: 5, day: 17, hour: 0, minute: 0, gender: "male", calendar: "solar", leap_month: false };
+  const profile = { relation_text: "가족", alias: "별빛", birth };
+  const saved = { id, ...profile, created_at: 1, updated_at: 1 };
+  const calls = [];
+  const client = createAuthClient({ cryptoImpl: webcrypto,
+    locks: { request: (_name, _options, work) => work() },
+    fetchImpl: async (url, options) => {
+      calls.push({ path: new URL(url).pathname, options });
+      if (url.endsWith("/session")) return response(member);
+      if (url.endsWith("/profiles") && options.method === "GET") return response({ items: [saved] });
+      if (url.endsWith("/saju")) return response({ calculated: true });
+      return response(saved);
+    },
+  });
+  assert.deepEqual(await client.listProfiles({ ownerId: "owner-a" }), { items: [saved] });
+  assert.deepEqual(await client.getProfile(id, { ownerId: "owner-a" }), saved);
+  assert.deepEqual(await client.createProfile(profile, { ownerId: "owner-a" }), saved);
+  assert.deepEqual(await client.updateProfile(id, profile, { ownerId: "owner-a" }), saved);
+  assert.deepEqual(await client.getProfileSaju(id, { ownerId: "owner-a" }), { calculated: true });
+  const profileCalls = calls.filter(({ path }) => !path.endsWith("/session"));
+  assert.deepEqual(profileCalls.map(({ path, options }) => [options.method, path]), [
+    ["GET", "/v1/auth/browser/me/profiles"],
+    ["GET", `/v1/auth/browser/me/profiles/${id}`],
+    ["POST", "/v1/auth/browser/me/profiles"],
+    ["PUT", `/v1/auth/browser/me/profiles/${id}`],
+    ["GET", `/v1/auth/browser/me/profiles/${id}/saju`],
+  ]);
+  for (const { options } of profileCalls) {
+    assert.equal(options.credentials, "include");
+    assert.equal(options.cache, "no-store");
+    assert.equal("Authorization" in options.headers, false);
+    if (["POST", "PUT"].includes(options.method)) {
+      assert.equal(options.body, JSON.stringify(profile));
+      assert.equal(options.headers["X-Woonari-CSRF"], CSRF);
+      assert.equal(options.headers["x-amz-content-sha256"], createHash("sha256").update(options.body).digest("hex"));
+      assert.equal(JSON.parse(options.body).ownerId, undefined);
+    } else assert.equal(options.body, undefined);
+  }
+});
+
+test("unsafe additional-profile identifiers are rejected before any network request", () => {
+  let calls = 0;
+  const client = createAuthClient({ fetchImpl: async () => { calls += 1; throw new Error("No request is permitted"); } });
+  for (const id of [null, 1, "", "../birth", "https://other.invalid", "123e4567-e89b-42d3-a456-426614174000/saju",
+    "123e4567-e89b-42d3-a456-426614174000?owner=other", "123e4567-e89b-42d3-a456-426614174000\n"]) {
+    for (const action of [() => client.getProfile(id), () => client.updateProfile(id, {}), () => client.getProfileSaju(id)]) {
+      assert.throws(action, { code: "invalid_profile_id" });
+    }
+  }
+  assert.equal(calls, 0);
+});
+
+test("changed owners cannot submit additional-profile payloads under another member", async () => {
+  const id = "123e4567-e89b-42d3-a456-426614174000";
+  for (const action of [
+    (client) => client.createProfile({ relation_text: "가족", alias: "별빛", birth: {} }, { ownerId: "owner-b" }),
+    (client) => client.updateProfile(id, { relation_text: "가족", alias: "별빛", birth: {} }, { ownerId: "owner-b" }),
+  ]) {
+    const calls = [];
+    const client = createAuthClient({ locks: { request: (_name, _options, work) => work() }, fetchImpl: async (url) => {
+      calls.push(new URL(url).pathname); return response(member);
+    } });
+    await assert.rejects(action(client), { code: "account_changed" });
+    assert.deepEqual(calls, ["/v1/auth/browser/session"]);
+  }
+});
+
+test("additional-profile creates and updates never replay unauthorized or uncertain writes", async () => {
+  const id = "123e4567-e89b-42d3-a456-426614174000";
+  for (const status of [401, 403, "transport"]) for (const method of ["create", "update"]) {
+    let writes = 0;
+    const client = createAuthClient({ cryptoImpl: webcrypto, locks: { request: (_name, _options, work) => work() },
+      fetchImpl: async (url) => {
+        if (url.endsWith("/session")) return response(member);
+        writes += 1;
+        if (status === "transport") throw new TypeError("Uncertain write result");
+        return response({ error: { code: status === 401 ? "unauthorized" : "csrf_invalid" } }, status);
+      },
+    });
+    const payload = { relation_text: "가족", alias: "별빛", birth: {} };
+    const request = method === "create" ? client.createProfile(payload, { ownerId: "owner-a" })
+      : client.updateProfile(id, payload, { ownerId: "owner-a" });
+    await assert.rejects(request, { code: status === 401 ? "save_confirmation_required" : status === 403 ? "csrf_invalid" : "auth_unavailable" });
+    assert.equal(writes, 1);
+  }
+});
+
 test("both supported local origins keep auth requests on their matching local API", () => {
   const root = fileURLToPath(new URL("../", import.meta.url));
   for (const hostname of ["localhost", "127.0.0.1"]) {

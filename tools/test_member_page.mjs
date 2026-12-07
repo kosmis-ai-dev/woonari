@@ -1,4 +1,4 @@
-/** CR-035 / T-058: owner registration, private data cleanup and safe renewal. */
+/** CR-035–038: owner registration, saved profiles, private cleanup and real calculation contracts. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, webcrypto } from "node:crypto";
@@ -146,7 +146,7 @@ class Element {
   replaceChildren(...children) { this.children = []; this.ownText = ""; this.append(...children); }
   setAttribute(name, value) { this.attributes[name] = value; }
   addEventListener(name, handler) { this.events.set(name, [...(this.events.get(name) || []), handler]); }
-  async emit(name) { for (const handler of this.events.get(name) || []) await handler({ preventDefault() {} }); }
+  async emit(name) { for (const handler of this.events.get(name) || []) await handler({ target: this, preventDefault() {} }); }
   focus() { this.document.activeElement = this; }
 }
 function documentFixture() { return { elements: [], createElement(tag) { return new Element(tag, this); } }; }
@@ -166,10 +166,22 @@ function accessiblePercent(row) {
 function view(client = {}) {
   const document = documentFixture(), container = document.createElement("main");
   const api = { getBirth: async () => ({ birth: null, updated_at: null }), getSaju: async () => saju(),
-    saveBirth: async (value) => ({ birth: value, updated_at: 1 }), session: async () => member, ...client };
+    saveBirth: async (value) => ({ birth: value, updated_at: 1 }), listProfiles: async () => ({ items: [] }),
+    session: async () => member, ...client };
   const page = createMemberPage({ container, document, client: api });
   return { page, document, container, find: (name) => document.elements.find((element) => element.className?.split(" ").includes(name)),
     fields: () => Object.fromEntries(document.elements.filter((element) => element.name).map((element) => [element.name, element])) };
+}
+function fillBirth(actual, value = birth) {
+  for (const [key, item] of Object.entries(value)) actual.fields()[key].value = String(item);
+}
+function profileChoices(actual) { return descendants(actual.find("member-profile-list")).filter((element) => hasClass(element, "member-profile-choice")); }
+function profileChoice(actual, id) { return profileChoices(actual).find((element) => element.attributes["data-profile-id"] === id); }
+const profileA = { id: "123e4567-e89b-42d3-a456-426614174000", relation_text: "친구", alias: "별빛", birth: { ...birth, year: 1991 }, created_at: 1, updated_at: 1 };
+const profileB = { id: "223e4567-e89b-42d3-a456-426614174000", relation_text: "가족", alias: "달빛", birth: { ...birth, year: 1992 }, created_at: 2, updated_at: 2 };
+async function until(predicate) {
+  for (let index = 0; index < 30 && !predicate(); index += 1) await Promise.resolve();
+  assert.ok(predicate(), "The expected asynchronous operation started");
 }
 
 test("new member form starts fully blank without invented birthday, time or gender", () => {
@@ -182,33 +194,247 @@ test("new member form starts fully blank without invented birthday, time or gend
 });
 
 test("missing owner profile requires blank registration and only a successful save displays Manse", async () => {
-  let saved, sajuCalls = 0;
-  const actual = view({ saveBirth: async (value, options) => { saved = { value, options }; return { birth: value, updated_at: 1 }; },
+  let saved, storedBirth = null, sajuCalls = 0;
+  const actual = view({ getBirth: async () => ({ birth: storedBirth, updated_at: storedBirth ? 1 : null }),
+    saveBirth: async (value, options) => { saved = { value, options }; storedBirth = value; return { birth: value, updated_at: 1 }; },
     getSaju: async () => { sajuCalls += 1; return saju(); } });
   await actual.page.updateSession(member);
   assert.equal(actual.find("member-editor").hidden, false);
   assert.equal(actual.find("member-required").hidden, false);
   assert.equal(actual.find("member-home-link").hidden, true);
+  assert.equal(actual.find("member-edit-cancel").hidden, true);
+  assert.ok(actual.find("member-profile-add").hidden || actual.find("member-profile-add").disabled || actual.find("member-profiles").hidden);
   assert.equal(sajuCalls, 0);
-  for (const [key, value] of Object.entries(birth)) actual.fields()[key].value = String(value);
+  fillBirth(actual);
   await actual.find("member-birth-form").emit("submit");
   assert.deepEqual(saved.value, birth); assert.equal(saved.options.ownerId, "owner-a");
   assert.equal(sajuCalls, 1); assert.equal(actual.find("member-home-link").hidden, false);
+  assert.equal(actual.find("member-editor").hidden, true);
+  assert.equal(actual.find("member-profile-summary").hidden, false);
+  assert.equal(actual.find("member-summary-name").textContent, "본인");
   assert.ok(actual.find("member-manse").textContent.includes("내 만세력"));
+});
+
+test("saved owner information opens as a summary and explicit edit/cancel never writes an abandoned change", async () => {
+  let writes = 0;
+  const actual = view({ getBirth: async () => ({ birth, updated_at: 1 }), saveBirth: async () => { writes += 1; } });
+  await actual.page.updateSession(member);
+  assert.equal(actual.find("member-profile-summary").hidden, false);
+  assert.equal(actual.find("member-editor").hidden, true);
+  assert.equal(actual.find("member-summary-name").textContent, "본인");
+  assert.ok(actual.find("member-summary-details").textContent.includes("1990"));
+  assert.equal(profileChoice(actual, "self").attributes["aria-pressed"], "true");
+  await actual.find("member-profile-edit").emit("click");
+  assert.equal(actual.find("member-editor").hidden, false);
+  assert.equal(actual.fields().year.value, "1990");
+  assert.equal(actual.find("member-profile-fields").hidden, true);
+  assert.equal(actual.fields().relation_text.disabled, true);
+  actual.fields().year.value = "1988";
+  await actual.find("member-edit-cancel").emit("click");
+  assert.equal(writes, 0);
+  assert.equal(actual.find("member-editor").hidden, true);
+  assert.ok(actual.find("member-summary-details").textContent.includes("1990"));
+  assert.ok(!actual.find("member-summary-details").textContent.includes("1988"));
+  await actual.find("member-profile-edit").emit("click");
+  assert.equal(actual.fields().year.value, "1990");
+});
+
+test("adding a profile starts blank and selects only the server-confirmed new record and Manse", async () => {
+  let items = [], created, ownWrites = 0;
+  const reads = [];
+  const actual = view({ getBirth: async () => ({ birth, updated_at: 1 }), listProfiles: async () => ({ items }),
+    saveBirth: async () => { ownWrites += 1; },
+    createProfile: async (value, options) => { created = { value, options }; const saved = { ...profileA, ...value }; items = [saved]; return saved; },
+    getProfile: async (id) => items.find((item) => item.id === id),
+    getProfileSaju: async (id, options) => { reads.push({ id, options }); return saju(); } });
+  await actual.page.updateSession(member);
+  await actual.find("member-profile-add").emit("click");
+  assert.equal(actual.find("member-editor").hidden, false);
+  assert.equal(actual.find("member-profile-fields").hidden, false);
+  for (const input of Object.values(actual.fields())) assert.equal(input.value, "");
+  const suggestion = descendants(actual.find("member-relation-suggestions")).find((item) => item.tag === "button" && item.textContent === "친구");
+  await suggestion.emit("click");
+  assert.equal(actual.fields().relation_text.value, "친구");
+  assert.equal(actual.fields().alias.value, "");
+  assert.equal(actual.fields().year.value, "");
+  actual.fields().alias.value = "별빛";
+  fillBirth(actual, profileA.birth);
+  await actual.find("member-birth-form").emit("submit");
+  assert.deepEqual(created.value, { relation_text: "친구", alias: "별빛", birth: profileA.birth });
+  assert.equal(created.options.ownerId, "owner-a");
+  assert.equal(ownWrites, 0);
+  assert.equal(reads.length, 1); assert.equal(reads[0].id, profileA.id); assert.equal(reads[0].options.ownerId, "owner-a");
+  assert.equal(actual.find("member-editor").hidden, true);
+  assert.equal(actual.find("member-summary-name").textContent, "친구 · 별빛");
+  assert.equal(profileChoice(actual, profileA.id).attributes["aria-pressed"], "true");
+  assert.equal(profileChoice(actual, "self").attributes["aria-pressed"], "false");
+  assert.ok(actual.find("member-manse").textContent.includes("친구 · 별빛의 만세력"));
+});
+
+test("editing an additional profile updates its captured ID and preserves the independent owner birth", async () => {
+  let items = [{ ...profileA }], updated, ownWrites = 0;
+  const actual = view({ getBirth: async () => ({ birth, updated_at: 1 }), listProfiles: async () => ({ items }),
+    getProfile: async (id) => items.find((item) => item.id === id), getProfileSaju: async () => saju(),
+    saveBirth: async () => { ownWrites += 1; },
+    updateProfile: async (id, value, options) => { updated = { id, value, options }; const record = { ...items[0], ...value, updated_at: 3 }; items = [record]; return record; } });
+  await actual.page.updateSession(member);
+  await profileChoice(actual, profileA.id).emit("click");
+  await actual.find("member-profile-edit").emit("click");
+  assert.equal(actual.fields().year.value, "1991");
+  assert.equal(actual.fields().relation_text.value, "친구");
+  actual.fields().alias.value = "햇빛";
+  actual.fields().year.value = "1993";
+  await actual.find("member-birth-form").emit("submit");
+  assert.equal(updated.id, profileA.id); assert.equal(updated.options.ownerId, "owner-a");
+  assert.deepEqual(updated.value, { relation_text: "친구", alias: "햇빛", birth: { ...profileA.birth, year: 1993 } });
+  assert.equal(ownWrites, 0);
+  assert.equal(actual.find("member-editor").hidden, true);
+  assert.equal(actual.find("member-summary-name").textContent, "친구 · 햇빛");
+  await profileChoice(actual, "self").emit("click");
+  assert.equal(actual.find("member-summary-name").textContent, "본인");
+  assert.ok(actual.find("member-summary-details").textContent.includes("1990"));
+  await actual.find("member-profile-edit").emit("click");
+  assert.equal(actual.fields().year.value, "1990");
+});
+
+test("saved profile labels remain literal text in choices, summaries and Manse titles", async () => {
+  const hostile = '<img src=x onerror="bad()">';
+  const record = { ...profileA, alias: hostile };
+  const actual = view({ getBirth: async () => ({ birth, updated_at: 1 }), listProfiles: async () => ({ items: [record] }),
+    getProfile: async () => record, getProfileSaju: async () => saju() });
+  await actual.page.updateSession(member);
+  await profileChoice(actual, record.id).emit("click");
+  await until(() => actual.find("member-manse").textContent.includes(`${hostile}의 만세력`));
+  assert.ok(profileChoice(actual, record.id).textContent.includes(hostile));
+  assert.equal(actual.find("member-summary-name").textContent, `친구 · ${hostile}`);
+  assert.equal(actual.document.elements.some((element) => ["img", "script", "iframe"].includes(element.tag)), false);
+});
+
+test("selecting another saved profile discards a late result from the previous selection", async () => {
+  let finishA;
+  const pendingA = new Promise((resolve) => { finishA = resolve; });
+  const records = [profileA, profileB], requests = [];
+  const actual = view({ getBirth: async () => ({ birth, updated_at: 1 }), listProfiles: async () => ({ items: records }),
+    getProfile: async (id) => records.find((item) => item.id === id),
+    getProfileSaju: async (id) => { requests.push(id); return id === profileA.id ? pendingA : { ...saju(), day_master: "癸" }; } });
+  await actual.page.updateSession(member);
+  const loadingA = profileChoice(actual, profileA.id).emit("click");
+  await until(() => requests.includes(profileA.id));
+  await profileChoice(actual, profileB.id).emit("click");
+  assert.equal(actual.find("member-summary-name").textContent, "가족 · 달빛");
+  assert.ok(actual.find("member-manse").textContent.includes("일간 癸(계)"));
+  finishA({ ...saju(), day_master: "甲" }); await loadingA;
+  assert.equal(profileChoice(actual, profileB.id).attributes["aria-pressed"], "true");
+  assert.equal(actual.find("member-summary-name").textContent, "가족 · 달빛");
+  assert.ok(actual.find("member-manse").textContent.includes("일간 癸(계)"));
+  assert.ok(!actual.find("member-manse").textContent.includes("일간 甲(갑)"));
+});
+
+test("Manse failures keep a saved profile summary and retry the same selected profile", async () => {
+  let attempts = 0;
+  const profileReads = [];
+  const actual = view({ getBirth: async () => ({ birth, updated_at: 1 }), listProfiles: async () => ({ items: [profileA] }),
+    getProfile: async (id) => { profileReads.push(id); return profileA; },
+    getProfileSaju: async () => { attempts += 1; if (attempts === 1) throw new AuthApiError("잠시 후 확인해 주세요.", "auth_unavailable", 503); return saju(); } });
+  await actual.page.updateSession(member);
+  await profileChoice(actual, profileA.id).emit("click");
+  await until(() => attempts === 1 && !actual.find("member-manse-retry").hidden);
+  assert.equal(actual.find("member-profile-summary").hidden, false);
+  assert.equal(actual.find("member-summary-name").textContent, "친구 · 별빛");
+  assert.equal(actual.find("member-editor").hidden, true);
+  await actual.find("member-manse-retry").emit("click");
+  await until(() => actual.find("member-manse").textContent.includes("친구 · 별빛의 만세력"));
+  assert.equal(attempts, 2); assert.ok(profileReads.every((id) => id === profileA.id));
+  assert.ok(actual.find("member-manse").textContent.includes("친구 · 별빛의 만세력"));
 });
 
 test("logout and account switch immediately clear birth form and prior Manse values", async () => {
   let stored = birth;
   const actual = view({ getBirth: async () => ({ birth: stored, updated_at: 1 }) });
   await actual.page.updateSession(member);
-  assert.equal(actual.fields().year.value, "1990");
+  assert.ok(actual.find("member-summary-details").textContent.includes("1990"));
   await actual.page.updateSession(anonymous);
   assert.equal(actual.fields().year.value, ""); assert.equal(actual.find("member-manse").children.length, 0);
+  assert.equal(actual.find("member-summary-name").textContent, "");
+  assert.equal(profileChoices(actual).length, 0);
   assert.equal(actual.find("member-guest").hidden, false);
   stored = null;
   const changing = actual.page.updateSession({ ...member, user: { id: "owner-b", nickname: "새 회원" } });
   assert.equal(actual.fields().year.value, ""); assert.equal(actual.find("member-manse").children.length, 0);
   await changing; assert.equal(actual.find("member-required").hidden, false);
+});
+
+test("editing a related profile leaves no alias in hidden DOM or inputs after logout or account switch", async () => {
+  for (const nextSession of [anonymous, { ...member, user: { id: "owner-b", nickname: "새 회원" } }]) {
+    let currentOwner = "owner-a";
+    const actual = view({ getBirth: async () => ({ birth: currentOwner === "owner-a" ? birth : null, updated_at: 1 }),
+      listProfiles: async () => ({ items: currentOwner === "owner-a" ? [profileA] : [] }),
+      getProfile: async () => profileA, getProfileSaju: async () => saju() });
+    await actual.page.updateSession(member);
+    await profileChoice(actual, profileA.id).emit("click");
+    await until(() => actual.find("member-manse").textContent.includes("친구 · 별빛의 만세력"));
+    await actual.find("member-profile-edit").emit("click");
+    assert.equal(actual.fields().alias.value, "별빛");
+    assert.ok(actual.find("member-editor").textContent.includes("별빛"));
+    currentOwner = nextSession.user?.id;
+    await actual.page.updateSession(nextSession);
+    assert.ok(!actual.container.textContent.includes("별빛"), "Even hidden headings must release the previous member's alias");
+    assert.equal(actual.fields().alias.value, ""); assert.equal(actual.fields().relation_text.value, ""); assert.equal(actual.fields().year.value, "");
+    assert.equal(actual.find("member-summary-name").textContent, "");
+    assert.ok(!profileChoices(actual).some((choice) => choice.attributes["data-profile-id"] === profileA.id));
+  }
+});
+
+test("an additional-profile write finishing after logout or account switch cannot restore private state", async () => {
+  for (const nextSession of [anonymous, { ...member, user: { id: "owner-b", nickname: "새 회원" } }]) {
+    let finishSave, selectedOwner = "owner-a", writes = 0;
+    const actual = view({ getBirth: async () => ({ birth: selectedOwner === "owner-a" ? birth : null, updated_at: 1 }),
+      createProfile: async (_value, options) => { writes += 1; assert.equal(options.ownerId, "owner-a"); return new Promise((resolve) => { finishSave = resolve; }); },
+      getProfileSaju: async () => { throw new Error("An old account must not request Manse after the switch"); } });
+    await actual.page.updateSession(member);
+    await actual.find("member-profile-add").emit("click");
+    fillBirth(actual, profileA.birth); actual.fields().relation_text.value = "친구"; actual.fields().alias.value = "별빛";
+    const saving = actual.find("member-birth-form").emit("submit");
+    await until(() => typeof finishSave === "function");
+    selectedOwner = nextSession.user?.id;
+    await actual.page.updateSession(nextSession);
+    finishSave(profileA); await saving;
+    assert.equal(writes, 1);
+    assert.equal(actual.fields().year.value, ""); assert.equal(actual.fields().alias.value, ""); assert.equal(actual.fields().relation_text.value, "");
+    assert.equal(actual.find("member-summary-name").textContent, "");
+    assert.equal(actual.find("member-manse").children.length, 0);
+    assert.ok(!profileChoices(actual).some((choice) => choice.attributes["data-profile-id"] === profileA.id));
+    assert.equal(actual.find("member-editor").hidden, !nextSession.authenticated);
+  }
+});
+
+test("an old-account write finalizer cannot unlock a new account's pending registration", async () => {
+  let finishOld, finishNew, newBirth = null, ownWrites = 0;
+  const actual = view({ getBirth: async ({ ownerId }) => ({ birth: ownerId === "owner-a" ? birth : newBirth, updated_at: 1 }),
+    createProfile: async () => new Promise((resolve) => { finishOld = resolve; }),
+    saveBirth: async (value, { ownerId }) => {
+      ownWrites += 1; assert.equal(ownerId, "owner-b");
+      return new Promise((resolve) => { finishNew = () => { newBirth = value; resolve({ birth: value, updated_at: 2 }); }; });
+    } });
+  await actual.page.updateSession(member);
+  await actual.find("member-profile-add").emit("click");
+  fillBirth(actual, profileA.birth); actual.fields().relation_text.value = "친구";
+  const oldSave = actual.find("member-birth-form").emit("submit");
+  await until(() => typeof finishOld === "function");
+  await actual.page.updateSession({ ...member, user: { id: "owner-b", nickname: "새 회원" } });
+  fillBirth(actual);
+  const newSave = actual.find("member-birth-form").emit("submit");
+  await until(() => typeof finishNew === "function");
+  finishOld(profileA); await oldSave;
+  assert.equal(actual.find("member-save").disabled, true);
+  assert.equal(actual.find("member-birth-form").attributes["aria-busy"], "true");
+  await actual.find("member-birth-form").emit("submit");
+  assert.equal(ownWrites, 1, "A second submit stays blocked while the new account is saving");
+  finishNew(); await newSave;
+  assert.equal(actual.find("member-save").disabled, false);
+  assert.equal(actual.find("member-editor").hidden, true);
+  assert.equal(actual.find("member-summary-name").textContent, "본인");
+  assert.ok(!actual.container.textContent.includes("별빛"));
 });
 
 test("a late Manse response cannot reinsert private data after logout", async () => {
@@ -231,8 +457,10 @@ test("save failures do not fabricate a saved profile or Manse and account switch
     await actual.find("member-birth-form").emit("submit");
     assert.equal(calls, 1); assert.equal(actual.find("member-manse").children.length, 0);
     assert.equal(actual.find("member-home-link").hidden, true);
-    assert.equal(actual.find("member-error").hidden, false);
-    if (code === "account_changed") assert.equal(actual.fields().year.value, "");
+    if (code === "account_changed") {
+      assert.equal(actual.fields().year.value, "");
+      assert.match(actual.find("member-status").textContent, /회원이 바뀌었어요/);
+    } else assert.equal(actual.find("member-error").hidden, false);
   }
 });
 
@@ -243,7 +471,7 @@ test("Manse displays only real calculated values safely, including zero counts",
   const result = renderMemberSaju(data, document);
   assert.ok(result.textContent.includes(data.pillars.year.hangul));
   assert.ok(result.textContent.includes(data.pillars.month.hanja));
-  assert.ok(byClass(document, "member-elements-donut").attributes["aria-label"].includes("목 · 나무 0개 (0%)"));
+  assert.ok(byClass(document, "member-elements-donut").attributes["aria-label"].includes("木 · 나무 0개 (0%)"));
   assert.equal(document.elements.some((element) => ["script", "img", "iframe"].includes(element.tag)), false);
   assert.equal(document.elements.some((element) => hasClass(element, "member-manse-details")), false);
   assert.throws(() => renderMemberSaju({ message: "not a calculation" }, document));
@@ -270,6 +498,8 @@ test("element graph proportions use the supplied totals and zero never receives 
   renderMemberSaju(data, document);
   const rows = elementRows(document);
   assert.deepEqual(rows.map((row) => row.attributes["data-element"]), ["목", "화", "토", "금", "수"]);
+  assert.deepEqual(rows.map((row) => descendants(row).find((element) => hasClass(element, "member-element-label")).textContent),
+    ["木 · 나무", "火 · 불", "土 · 흙", "金 · 금속", "水 · 물"]);
   assert.deepEqual(rows.map(accessiblePercent), [62.5, 12.5, 12.5, 0, 12.5]);
   assert.equal(rows.reduce((total, row) => total + accessiblePercent(row), 0), 100);
   const zero = rows.find((row) => row.attributes["data-element"] === "금");
@@ -278,7 +508,7 @@ test("element graph proportions use the supplied totals and zero never receives 
   assert.match(fill.attributes.style, /width:\s*0%/);
   const donut = byClass(document, "member-elements-donut");
   assert.equal(donut.attributes.role, "img");
-  assert.ok(donut.attributes["aria-label"].includes("목 · 나무 5개 (62.5%)"));
+  assert.ok(donut.attributes["aria-label"].includes("木 · 나무 5개 (62.5%)"));
   // Read the actual geometry, without fixing colors or cosmetic layout rules.
   const segments = [...donut.attributes.style.matchAll(/([\d.]+)%\s+([\d.]+)%/g)]
     .map((match) => [Number(match[1]), Number(match[2])]);
@@ -351,7 +581,7 @@ print(saju_result(calculate_saju(birth)).model_dump_json())
   const total = Object.values(data.elements).reduce((sum, count) => sum + count, 0);
   assert.deepEqual(rows.map(accessiblePercent), Object.values(data.elements).map((count) => count / total * 100));
   const donutDescription = byClass(document, "member-elements-donut").attributes["aria-label"];
-  assert.ok(donutDescription.includes("목 · 나무 0개 (0%)") && donutDescription.includes("토 · 흙 0개 (0%)"));
+  assert.ok(donutDescription.includes("木 · 나무 0개 (0%)") && donutDescription.includes("土 · 흙 0개 (0%)"));
   const pillars = byClass(document, "member-pillars");
   assert.deepEqual(pillars.children.map((item) => item.children[1].textContent),
     ["year", "month", "day", "hour"].map((key) => `${data.pillars[key].hanja}(${data.pillars[key].hangul})`));

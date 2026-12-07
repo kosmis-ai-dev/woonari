@@ -18,8 +18,9 @@ from app.auth_settings import (
     load_local_auth_settings,
     local_auth_source,
 )
-from app.auth_store import MySQLAuthStore
+from app.config import get_settings
 from app.errors import DomainError
+from app.production import build_mysql_runtime
 from project_context import STATE, fail
 
 PROVIDERS_FILE = STATE / "auth/providers.env"
@@ -89,12 +90,10 @@ def status() -> dict:
 
 
 def initialize_database() -> dict:
-    from isolated_db import database_config, mysql_connector
-
-    config = database_config()
-    if config["database"] != "woonari" or config["manse_backend"] != "mysql":
+    settings = get_settings()
+    if settings.woonari_db_name != "woonari" or settings.woonari_db_backend != "mysql":
         fail("전용 woonari MySQL 설정이 필요합니다. 다른 DB에 인증 테이블을 만들지 않습니다.")
-    store = MySQLAuthStore(mysql_connector("woonari"))
+    store = build_mysql_runtime(settings)
     store.initialize()
     return {"database": "woonari", "authentication_tables": store.counts()}
 

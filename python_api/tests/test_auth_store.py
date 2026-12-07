@@ -341,7 +341,7 @@ def test_mysql_preflight_refuses_incompatible_existing_table_before_creating_any
 
 def test_sql_schema_never_touches_other_tables_and_identity_is_binary():
     statements = _schema(True)
-    assert len(statements) == 6
+    assert len(statements) == 7
     assert all(statement.startswith("CREATE TABLE IF NOT EXISTS woonari_auth_") for statement in statements)
     assert "subject VARCHAR(255) COLLATE utf8mb4_bin" in statements[1]
     assert "PRIMARY KEY (provider, subject)" in statements[1]
@@ -476,6 +476,7 @@ def test_v1_sqlite_schema_upgrade_preserves_sessions_state_and_marker(store):
     person = login(store)
     state(store)
     with sqlite3.connect(store.path) as connection:
+        connection.execute("DROP TABLE woonari_auth_saju_profiles")
         connection.execute("DROP TABLE woonari_auth_birth_profiles")
         connection.execute("PRAGMA user_version=1")
         marker = connection.execute("PRAGMA application_id").fetchone()[0]
@@ -485,12 +486,13 @@ def test_v1_sqlite_schema_upgrade_preserves_sessions_state_and_marker(store):
     assert upgraded.get_birth_profile(digest("access-one"), now=1011).birth is None
     with sqlite3.connect(store.path) as connection:
         assert connection.execute("PRAGMA application_id").fetchone()[0] == marker
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 3
 
 
 def test_incompatible_legacy_schema_is_not_partially_upgraded(store):
     login(store)
     with sqlite3.connect(store.path) as connection:
+        connection.execute("DROP TABLE woonari_auth_saju_profiles")
         connection.execute("DROP TABLE woonari_auth_birth_profiles")
         connection.execute("PRAGMA user_version=1")
         connection.execute("ALTER TABLE woonari_auth_states ADD COLUMN unexpected TEXT")
