@@ -6,7 +6,7 @@ import hashlib
 import hmac
 import re
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi.responses import RedirectResponse
@@ -35,6 +35,7 @@ _TARGETS = (
     BrowserTarget("wnb_ip_", "http://127.0.0.1:5178", "http://127.0.0.1:9090"),
     BrowserTarget("wnb_local_", "http://localhost:5178", "http://localhost:9090")
 )
+_LOCAL_API_BASES = frozenset({"http://127.0.0.1:9090", "http://localhost:9090"})
 
 
 class BrowserProviderInfo(Model):
@@ -74,14 +75,23 @@ def target_for_cookie(cookie: str | None) -> BrowserTarget | None:
 def browser_service(service: AuthService, target: BrowserTarget) -> AuthService:
     """Only fixed production or explicit loopback bases may replace callbacks."""
     configured = service.settings.auth_public_base_url
-    local_bases = {"http://127.0.0.1:9090", "http://localhost:9090"}
     if (
-        (target.api_base in local_bases and configured not in local_bases)
+        (target.api_base in _LOCAL_API_BASES and configured not in _LOCAL_API_BASES)
         or (target.api_base == "https://api.woonari.com" and configured != target.api_base)
     ):
         raise DomainError("browser_origin_invalid", "현재 로그인 서버와 운세 화면의 주소를 확인하세요.", 403)
     settings = service.settings.model_copy(update={"auth_public_base_url": target.api_base})
     return AuthService(settings, service.store, service.gateway, clock=service.clock)
+
+
+def _local_naver_target(service: AuthService, target: BrowserTarget, provider: SocialProvider) -> BrowserTarget:
+    """CR-034: use the configured local callback host before creating state."""
+    if provider == SocialProvider.naver and target.api_base in _LOCAL_API_BASES:
+        configured = service.settings.auth_public_base_url
+        for candidate in _TARGETS:
+            if candidate.api_base in _LOCAL_API_BASES and candidate.api_base == configured:
+                return candidate
+    return target
 
 
 def validate_browser_host(request: Request, target: BrowserTarget) -> None:
@@ -185,7 +195,17 @@ def browser_auth_router(*, enabled: bool) -> APIRouter:
     ):
         target = target_for_origin(frontend_origin)
         validate_browser_host(request, target)
-        service = browser_service(request.app.state.auth_service, target)
+        original = request.app.state.auth_service
+        service = browser_service(original, target)
+        canonical = _local_naver_target(original, target, provider)
+        if canonical != target and service.settings.configured(provider):
+            # Only fixed loopback destinations are selected. Start a fresh
+            # browser-bound attempt on that host so its state cookie, callback
+            # and frontend session all remain together.
+            query = urlencode({"frontend_origin": canonical.frontend_origin})
+            return RedirectResponse(
+                canonical.api_base + "/v1/auth/browser/naver/login?" + query, status_code=302
+            )
         result, cookie = await service.begin(provider, browser_origin=target.frontend_origin)
         response = RedirectResponse(result.authorization_url, status_code=302)
         response.set_cookie(

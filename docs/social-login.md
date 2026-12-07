@@ -40,7 +40,7 @@
 
 카카오는 로그인 사용 설정과 프로필 동의 항목을, Google은 웹 애플리케이션 자격증명·동의 화면을, 네이버는 로그인 애플리케이션과 프로필 제공 항목을 준비합니다. 네이버는 최신 OIDC 경로를 사용합니다. 닉네임·이메일 동의를 받지 못해도 제공자 고유 ID로 로그인합니다. [공식 문서 근거](social-login-sources.md)
 
-`localhost`를 사용할 경우 BASE URL·등록한 콜백·브라우저 주소를 모두 같은 호스트로 통일하세요. 운영은 공개 HTTPS 주소와 세 제공자의 Client ID·secret 6개를 모두 설정해야 시작할 수 있습니다. BASE URL에는 경로·query·fragment를 붙이지 않습니다. 실제 운영 배포와 제공자 계정 로그인은 아직 별도 검증이 필요합니다.
+`localhost`를 사용할 경우 BASE URL·등록한 콜백·최종 브라우저 주소를 같은 호스트로 통일하세요. 브라우저용 로컬 네이버 로그인은 시작 전에 BASE URL의 고정 loopback API와 프론트로 맞춥니다. 현재 BASE URL이127.0.0.1이면 localhost 화면에서 시작해도 실제 콜백/완료 화면은127.0.0.1을 사용합니다. 운영은 공개 HTTPS 주소와 세 제공자의 Client ID·secret 6개를 모두 설정해야 시작할 수 있습니다. BASE URL에는 경로·query·fragment를 붙이지 않습니다. 실제 운영 배포와 제공자 계정 로그인은 아직 별도 검증이 필요합니다.
 
 설정 후 `./woonari stop`과 `./woonari start`로 적용합니다. 미설정 제공자는 `503 social_not_configured`입니다. `configured: true`는 설정값 존재를 뜻하며 실제 로그인 성공을 뜻하지 않습니다.
 

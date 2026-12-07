@@ -141,6 +141,120 @@ def test_allowed_frontend_mapping_pins_callback_and_return_host(browser_context,
         assert session(client, origin)["authenticated"]
 
 
+@pytest.mark.parametrize("api,origin,canonical_api,canonical_origin,prefix", [
+    ("http://localhost:9090", ORIGINS[1], "http://127.0.0.1:9090", ORIGINS[0], "wnb_ip_"),
+    ("http://127.0.0.1:9090", ORIGINS[0], "http://localhost:9090", ORIGINS[1], "wnb_local_")
+])
+def test_naver_local_alias_hops_before_state_then_keeps_callback_cookie_and_frontend_together(
+    browser_context, monkeypatch, api, origin, canonical_api, canonical_origin, prefix
+):
+    with browser_context(api=api, auth_base=canonical_api) as (client, gateway, _, app):
+        created, authorized = [], []
+        create_state = app.state.auth_store.create_state
+        authorization_url = gateway.authorization_url
+
+        def record_state(**values):
+            created.append(values)
+            return create_state(**values)
+
+        def record_authorization(*args, **values):
+            authorized.append(values)
+            return authorization_url(*args, **values)
+
+        monkeypatch.setattr(app.state.auth_store, "create_state", record_state)
+        monkeypatch.setattr(gateway, "authorization_url", record_authorization)
+        first = client.get("/v1/auth/browser/naver/login", params={"frontend_origin": origin})
+        destination = urlsplit(first.headers["location"])
+        assert first.status_code == 302
+        assert destination.scheme + "://" + destination.netloc == canonical_api
+        assert destination.path == "/v1/auth/browser/naver/login"
+        assert parse_qs(destination.query) == {"frontend_origin": [canonical_origin]}
+        assert "set-cookie" not in first.headers and not client.cookies
+        assert not created and not authorized and not gateway.calls
+        assert first.headers["cache-control"] == "no-store"
+
+        second = client.get(first.headers["location"])
+        assert second.status_code == 302
+        query = parse_qs(urlsplit(second.headers["location"]).query)
+        assert query["redirect_uri"] == [canonical_api + "/v1/auth/naver/callback"]
+        assert len(created) == len(authorized) == 1
+        state_cookie = client.cookies.get("woonari_oauth_naver")
+        assert state_cookie.startswith(prefix)
+        cookies = list(client.cookies.jar)
+        assert len(cookies) == 1
+        assert not cookies[0].domain_specified
+        assert "woonari_oauth_naver=" in client.build_request(
+            "GET", canonical_api + "/v1/auth/naver/callback"
+        ).headers.get("cookie", "")
+        assert "woonari_oauth_naver=" not in client.build_request(
+            "GET", api + "/v1/auth/naver/callback"
+        ).headers.get("cookie", "")
+        callback = client.get(canonical_api + "/v1/auth/naver/callback", params={
+            "state": query["state"][0], "code": "unit-code"
+        })
+        assert callback.status_code == 303
+        assert callback.headers["location"] == canonical_origin + "/?login=success"
+        assert len(gateway.calls) == 1
+        assert gateway.calls[0][1]["redirect_uri"] == canonical_api + "/v1/auth/naver/callback"
+        logged_in = client.get(canonical_api + "/v1/auth/browser/session", headers={"Origin": canonical_origin})
+        assert logged_in.status_code == 200 and logged_in.json()["authenticated"]
+        assert logged_in.json()["user"]["providers"] == ["naver"]
+        # The original alias never receives the canonical host's session cookie.
+        assert session(client, origin)["authenticated"] is False
+
+
+@pytest.mark.parametrize("api,origin", [
+    ("http://127.0.0.1:9090", ORIGINS[0]),
+    ("http://localhost:9090", ORIGINS[1]),
+    ("https://api.woonari.com", ORIGINS[2]),
+    ("https://api.woonari.com", ORIGINS[3])
+])
+def test_naver_canonical_or_production_browser_login_does_not_add_a_host_hop(browser_context, api, origin):
+    with browser_context(api=api) as (client, _, _, _):
+        response, query = login(client, provider="naver", origin=origin)
+        assert query["redirect_uri"] == [api + "/v1/auth/naver/callback"]
+        assert response.headers["location"] == origin + "/?login=success"
+
+
+@pytest.mark.parametrize("provider", ["kakao", "google"])
+def test_other_providers_keep_the_requested_local_callback_host(browser_context, provider):
+    with browser_context(api="http://localhost:9090", auth_base="http://127.0.0.1:9090") as (client, _, _, _):
+        response, query = login(client, provider=provider, origin=ORIGINS[1])
+        assert query["redirect_uri"] == [f"http://localhost:9090/v1/auth/{provider}/callback"]
+        assert response.headers["location"] == ORIGINS[1] + "/?login=success"
+
+
+@pytest.mark.parametrize("api,origin,configured_base", [
+    ("https://api.woonari.com", ORIGINS[0], "https://api.woonari.com"),
+    ("http://localhost:9090", ORIGINS[1], "https://api.woonari.com"),
+    ("https://api.woonari.com", ORIGINS[2], "http://127.0.0.1:9090")
+])
+def test_naver_canonical_host_selection_cannot_cross_production_and_loopback(
+    browser_context, monkeypatch, api, origin, configured_base
+):
+    with browser_context(api=api, auth_base=configured_base) as (client, gateway, _, app):
+        monkeypatch.setattr(app.state.auth_store, "create_state", lambda **_: pytest.fail("No state may be created"))
+        response = client.get("/v1/auth/browser/naver/login", params={"frontend_origin": origin})
+        assert response.status_code == 403
+        assert "location" not in response.headers and "set-cookie" not in response.headers
+        assert not gateway.calls
+
+
+@pytest.mark.parametrize("origin", ["https://evil.invalid", "http://localhost:5179", "null"])
+def test_naver_canonical_host_selection_rejects_unlisted_origins_before_hop(browser_context, origin):
+    with browser_context(api="http://localhost:9090", auth_base="http://127.0.0.1:9090") as (client, _, _, _):
+        response = client.get("/v1/auth/browser/naver/login", params={"frontend_origin": origin})
+        assert response.status_code == 403
+        assert "location" not in response.headers and "set-cookie" not in response.headers
+
+
+def test_naver_missing_keys_still_returns_configuration_error_without_alias_hop(browser_context):
+    with browser_context(api="http://localhost:9090", auth_base="http://127.0.0.1:9090", configured=False) as (client, _, _, _):
+        response = client.get("/v1/auth/browser/naver/login", params={"frontend_origin": ORIGINS[1]})
+        assert response.status_code == 503 and response.json()["error"]["code"] == "social_not_configured"
+        assert "location" not in response.headers and "set-cookie" not in response.headers
+
+
 @pytest.mark.parametrize("origin", [
     "https://woonari.com.evil.invalid", "https://evil.invalid", "null", "",
     "https://woonari.com/", "http://woonari.com", "https://api.woonari.com",
