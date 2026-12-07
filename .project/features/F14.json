@@ -12,23 +12,27 @@
     "tools/frontend_deployment_config.py",
     "docs/frontend-deployment.md",
     "tools/test_frontend_deployment_config.py",
-    "tools/test_frontend_deploy.py"
+    "tools/test_frontend_deploy.py",
+    "docs/browser-login.md"
   ],
   "tasks": [
     "T-047",
     "T-049",
     "T-050",
     "T-051",
-    "T-052"
+    "T-052",
+    "T-053",
+    "T-054"
   ],
   "changes": [
     "CR-027",
     "CR-028",
     "CR-029",
     "CR-030",
-    "CR-031"
+    "CR-031",
+    "CR-032"
   ],
-  "spec": "## 실제 구성\n전용 AWS 계정에서 ap-southeast-2의 프로젝트/계정/리전별 전용 S3 버킷을 사용한다. S3 공개 차단4개·BucketOwnerEnforced·AES256·버전관리를 적용하고 CloudFront OAC 항상 SigV4 서명과 정확한 배포ARN으로만 s3:GetObject를 허용한다. 비HTTPS 요청은 거부한다. CloudFront는 해당 S3 REST 원본1개·GET/HEAD만 사용하며 API 원본이나 오류를 숨기는SPA rewrite를 추가하지 않는다.\n## HTTPS·DNS\nACM인증서는us-east-1에서woonari.com과www.woonari.com을DNS검증한다. 기존Route53public영역의NS와실제권한NS가같은지확인하고인증용CNAME을보존한다. CloudFront Deployed와정적파일응답검증이끝난뒤A/AAAA별칭4개를설정한다. 다른웹타겟은자동덮어쓰지않고NS/MX/TXT등은유지한다. HTTPS이동·TLSv1.2_2021·IPv6·http2and3·관리형보안응답헤더를사용한다.\n## 재배포\n공식명령은./woonari front deploy|status이다. status는비공개상태기록을표시한다. 실제상태/원래DNS/설정JSON은.local/woonari/deploy에권한600으로보관한다. npm은기존전용등록Node의설치를사용하고상속된앱환경변수나공용AWS자격증명을사용하지않는다. front/dist의index.html및검토한자산확장자만업로드하고숨김경로/링크/설정파일은차단한다. 해시자산부터올리고index를마지막에갱신하며이전파일/객체버전은삭제하지않는다.\n## 캐시·검증\n캐시MinTTL0을사용하고index.html은no-cache,max-age=0,must-revalidate,해시자산은max-age31536000,immutable이다. HTTPS각파일200·원본SHA256·MIME와HTTP→HTTPS이동·S3직접403을확인한다. 이 기능은 정적 호스팅을 담당하고 Lambda API·DB·AI 연결은 F15/F16이 담당한다. 인프라는허용된전용CLI서비스API로관리하며조직정책/권한을변경하지않는다.\n## CR-028 현재 실행 범위\nLambda 운세 API는 F15의 계정·네트워크·공유 DynamoDB 한도로 실행하며 공개 프론트17종 입력/결과는 F16을 따른다. 클라우드 소셜/회원 경로는 비활성이고 로컬의 기존 인증 경로는 유지한다. 기존 SQLite 원장을 보존해 사용량을 감소 없이 이관한다.\n\n## CR-029 로컬 연결\nlocalhost:5178은 localhost:9090, 127.0.0.1:5178은127.0.0.1:9090에 연결한다. Python .env와 예제 설정은 두 로컬 프론트 origin을 CORS로 명시한다. 운영은 api.woonari.com HTTPS를 유지하고 URL 입력·쿼리로 API 주소를 바꾸거나 로컬 장애 시 운영으로 재전송하지 않는다.\n\n## CR-030 한글 표시\n사용자에게 보이는 서비스명·제목·버튼·오류·Swagger·응답 안내·AI 지침·현재 문서는 운세로 통일한다. 카탈로그는 원본 한글 이름을 런타임 표시로 복원하며 동결 자료는 수정하지 않는다. /v1/un/... 등 호출 주소·ID·필드·계산 규칙과 localhost9090/운영HTTPS 분리는 유지한다.\n\n## CR-031 쉬운 풀이와 위로\n모델 입력에는 기존 판정 근거와 말투 정책만 전달한다. 입력 성별에 따른 이번 추가 동작은 말투 선택이며 계산·능력·역할·미래 판정을 추가하지 않는다. 내부 reader_gender는 직렬화에서 제외한다. 남성은 작은 실행을 권하는 존댓말, 여성은 부드러운 해요체, 성별 없는 서비스는 중립을 사용한다.\n본문은 전문용어/한자 대신 직접 이해할 생활 상황·선택지를 설명한다. 사주 이론·에너지의 추상 설명을 피하며 전문가 어휘와 한자는 출력 전에 검증한다. 일상 표현을 잘못 차단하지 않도록 어휘 경계를 구분하고 실패 시502 ai_jargon_detected, 추가 모델 재호출은 하지 않는다. 기존 target/evidence 검증과 연간 무점수 정책을 유지한다.\n정상 AI 결과의 interpretation.encouragement는 message/alternative 두 필수 문구를 갖고 content에도 모두 포함한다. 화면은 안전한 텍스트로 위로 카드와 작은 대안을 표시한다. 계산전용·오류 응답에 위로를 만들어 성공처럼 보여주지 않는다. 선택 가능한 원본 계산 상세·localhost9090/운영HTTPS 분리·일일100회 공유를 유지한다.\n",
+  "spec": "## 실제 구성\n전용 AWS 계정에서 ap-southeast-2의 프로젝트/계정/리전별 전용 S3 버킷을 사용한다. S3 공개 차단4개·BucketOwnerEnforced·AES256·버전관리를 적용하고 CloudFront OAC 항상 SigV4 서명과 정확한 배포ARN으로만 s3:GetObject를 허용한다. 비HTTPS 요청은 거부한다. CloudFront는 해당 S3 REST 원본1개·GET/HEAD만 사용하며 API 원본이나 오류를 숨기는SPA rewrite를 추가하지 않는다.\n## HTTPS·DNS\nACM인증서는us-east-1에서woonari.com과www.woonari.com을DNS검증한다. 기존Route53public영역의NS와실제권한NS가같은지확인하고인증용CNAME을보존한다. CloudFront Deployed와정적파일응답검증이끝난뒤A/AAAA별칭4개를설정한다. 다른웹타겟은자동덮어쓰지않고NS/MX/TXT등은유지한다. HTTPS이동·TLSv1.2_2021·IPv6·http2and3·관리형보안응답헤더를사용한다.\n## 재배포\n공식명령은./woonari front deploy|status이다. status는비공개상태기록을표시한다. 실제상태/원래DNS/설정JSON은.local/woonari/deploy에권한600으로보관한다. npm은기존전용등록Node의설치를사용하고상속된앱환경변수나공용AWS자격증명을사용하지않는다. front/dist의index.html및검토한자산확장자만업로드하고숨김경로/링크/설정파일은차단한다. 해시자산부터올리고index를마지막에갱신하며이전파일/객체버전은삭제하지않는다.\n## 캐시·검증\n캐시MinTTL0을사용하고index.html은no-cache,max-age=0,must-revalidate,해시자산은max-age31536000,immutable이다. HTTPS각파일200·원본SHA256·MIME와HTTP→HTTPS이동·S3직접403을확인한다. 이 기능은 정적 호스팅을 담당하고 Lambda API·DB·AI 연결은 F15/F16이 담당한다. 인프라는허용된전용CLI서비스API로관리하며조직정책/권한을변경하지않는다.\n## CR-028 현재 실행 범위\nLambda 운세 API는 F15의 계정·네트워크·공유 DynamoDB 한도로 실행하며 공개 프론트17종 입력/결과는 F16을 따른다. 클라우드 로그인 실행/회원 경로는 비활성이고 브라우저 준비 상태2경로와 로컬의 기존 인증 경로는 유지한다. 기존 SQLite 원장을 보존해 사용량을 감소 없이 이관한다.\n\n## CR-029 로컬 연결\nlocalhost:5178은 localhost:9090, 127.0.0.1:5178은127.0.0.1:9090에 연결한다. Python .env와 예제 설정은 두 로컬 프론트 origin을 CORS로 명시한다. 운영은 api.woonari.com HTTPS를 유지하고 URL 입력·쿼리로 API 주소를 바꾸거나 로컬 장애 시 운영으로 재전송하지 않는다.\n\n## CR-030 한글 표시\n사용자에게 보이는 서비스명·제목·버튼·오류·Swagger·응답 안내·AI 지침·현재 문서는 운세로 통일한다. 카탈로그는 원본 한글 이름을 런타임 표시로 복원하며 동결 자료는 수정하지 않는다. /v1/un/... 등 호출 주소·ID·필드·계산 규칙과 localhost9090/운영HTTPS 분리는 유지한다.\n\n## CR-031 쉬운 풀이와 위로\n모델 입력에는 기존 판정 근거와 말투 정책만 전달한다. 입력 성별에 따른 이번 추가 동작은 말투 선택이며 계산·능력·역할·미래 판정을 추가하지 않는다. 내부 reader_gender는 직렬화에서 제외한다. 남성은 작은 실행을 권하는 존댓말, 여성은 부드러운 해요체, 성별 없는 서비스는 중립을 사용한다.\n본문은 전문용어/한자 대신 직접 이해할 생활 상황·선택지를 설명한다. 사주 이론·에너지의 추상 설명을 피하며 전문가 어휘와 한자는 출력 전에 검증한다. 일상 표현을 잘못 차단하지 않도록 어휘 경계를 구분하고 실패 시502 ai_jargon_detected, 추가 모델 재호출은 하지 않는다. 기존 target/evidence 검증과 연간 무점수 정책을 유지한다.\n정상 AI 결과의 interpretation.encouragement는 message/alternative 두 필수 문구를 갖고 content에도 모두 포함한다. 화면은 안전한 텍스트로 위로 카드와 작은 대안을 표시한다. 계산전용·오류 응답에 위로를 만들어 성공처럼 보여주지 않는다. 선택 가능한 원본 계산 상세·localhost9090/운영HTTPS 분리·일일100회 공유를 유지한다.\n\n## CR-032 브라우저 로그인 준비\n헤더 로그인 버튼에서 카카오·구글·네이버를 선택하고 설정되지 않은 제공자는 준비 중으로 표시한다. GET /v1/auth/browser/providers는 이름·configured·login_path, GET /session은 허용된 Origin에 authenticated/user/csrf_token을 반환한다. 인증 비활성 운영에도 이 두 상태 경로만 등록하며 익명 결과를 반환한다.\n인증 활성 환경의 GET /browser/{provider}/login?frontend_origin=는 고정된 woonari.com/www/localhost5178/127.0.0.1:5178만 받는다. 기존 /v1/auth/{provider}/callback을 재사용하며 일회성 state와 cookie_hash에 묶인 브라우저 모드·호스트를 검증한 뒤 API 전용 HttpOnly 세션 쿠키와303 고정 프론트 복귀를 사용한다. HTTPS는 __Host- 쿠키·Secure·Path=/·SameSite=Lax이며 로컬은 해당 loopback호스트9090을 유지한다. 코드·access/refresh 토큰은 복귀URL·브라우저 저장소·프론트응답에 넣지 않는다. 기존 API방식 콜백/Bearer·회원 사주 계약은 유지한다.\n브라우저 세션은 access유효기간 최대15분이고 자동 갱신 없이 만료 후 재로그인한다. POST /browser/logout은 정확한 Origin과 세션 쿠키에 묶인 HMAC CSRF 헤더를 확인한 뒤 현재 세션만 폐기하고 쿠키를 삭제한다. 세션 JSON의 닉네임은 안전한 텍스트로만 표시하며 URL의 login=success만으로 로그인 성공을 표시하지 않는다. 정확한 네 origin만 credentials CORS/PUT/PATCH/X-Woonari-CSRF를 허용한다. 로그아웃 JSON의 실제 UTF-8본문 SHA256을 서명 헤더로 전송한다. 비로그인 운세 요청은 기존 credentials=omit/한도/계산 계약을 유지한다.\n사용자 지시에 따라 제공자 키 설정과 실제 운영 활성화는 나중에 진행한다. 운영 auth=false와 기존 private네트워크를 유지하고 NAT/외부 경로·키를 이번 작업에서 만들지 않는다. 외부 토큰/사용자정보/JWKS 통신 경로와 배포기 auth설정/실행가드 활성화는 후속 검토 대상이다. 실제 OAuth계정 로그인은 미검증이며 모의 제공자로 브라우저 보안·콜백을 검증한다.\n\n## CR-032 검증·배포\n로컬99경로·운영83경로이며 운영의 인증 경로는 browser/providers와 browser/session 두 개다. 신규 브라우저41개·기존인증258개·프론트35개·게시135개/최종40개 및 Ruff/컴파일/빌드를 통과했다. 전체1912개 중1910개 통과 후 테스트 전용 Set-Cookie 파서2건을 보완해 신규41개와 실패2개를 재검증했다. 로컬 양호스트·공개API 쿠키/CORS/Origin·실제 선택창·320px·닫기 포커스를 확인했다. 기존 Lambda ZIP과 S3 정적파일만 재배포하며 실제 OAuth/AI모델호출0·회원테스트행0·새 네트워크0이다. 검토한 프론트 게시 파일은 새 auth-api/auth-ui 두 모듈을 더한24개이며 키/환경설정/원장은 제외한다.\n",
   "createdAt": "2026-12-04",
   "updatedAt": "2026-12-07",
   "history": [
@@ -109,6 +113,24 @@
       "by": "ai",
       "change": "CR-031",
       "text": "T-052 완료: 일상어 운세·요청 성별별 말투·위로/대안, 실제 남녀 생성과 로컬/운영 검증·배포."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-032",
+      "text": "접수·영향 분석: 기존 소셜 API에 브라우저 쿠키 세션과 로그인 화면을 연결한다. 키/외부 통신이 없는 운영은 준비 상태로 표시하며 실제 인증 활성화는 별도 검증한다."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-032",
+      "text": "T-053 현재 구현 명세: 브라우저 쿠키/상태·고정 콜백·로그인/로그아웃 화면과 운영 준비 상태. 실제 키/인증 활성화는 사용자 요청대로 후속 준비."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-032",
+      "text": "T-053 완료: 브라우저 쿠키 로그인/확정 세션/Origin·CSRF 로그아웃·3사 준비 UI와 warm HTTP 수명 보완. 전체1912개 중1910통과 후 테스트 쿠키헤더 파서2건을 수정하고 신규41개·실패2개 재검증 통과; 기존인증258·게시135/최종40·Node35·Ruff/컴파일/빌드 통과. localhost/1279090(99경로)·공개API(83경로)의 준비 상태/CORS/Origin/쿠키삭제·운세목록, 모바일320px/Escape포커스/실제운영선택창을 확인. 기존Lambda·정적파일만 배포했고 DB/인프라·키·실제OAuth·AI호출은 변경/수행하지 않았다."
     }
   ]
 }

@@ -231,15 +231,22 @@ def test_handler_retains_public_quota_exhaustion_contract(monkeypatch):
     assert json.loads(response["body"])["error"]["code"] == "ai_daily_limit_reached"
 
 
-def test_explicit_auth_off_hides_all_social_and_member_endpoints(tmp_path):
+def test_explicit_auth_off_exposes_only_browser_availability_and_anonymous_session(tmp_path):
     config = Settings(_env_file=None, woonari_auth_enabled=False, woonari_state_dir=tmp_path / "state")
     app = create_app(config)
     assert app.state.auth_service is None
     with TestClient(app) as client:
         schema = client.get("/openapi.json").json()
-        assert not any(path.startswith("/v1/auth/") for path in schema["paths"])
+        assert {path for path in schema["paths"] if path.startswith("/v1/auth/")} == {
+            "/v1/auth/browser/providers", "/v1/auth/browser/session",
+        }
         assert client.get("/v1/auth/providers").status_code == 404
         assert client.get("/v1/auth/me/birth").status_code == 404
+        providers = client.get("/v1/auth/browser/providers").json()["items"]
+        assert len(providers) == 3 and all(not item["configured"] for item in providers)
+        session = client.get("/v1/auth/browser/session", headers={"Origin": "https://woonari.com"})
+        assert session.status_code == 200
+        assert session.json() == {"authenticated": False, "user": None, "csrf_token": None}
         assert client.get("/v1/fortunes").status_code == 200
         assert client.get("/health").status_code == 200
 
@@ -262,7 +269,7 @@ def test_dedicated_frontend_cors_allows_json_payload_hash(origin, tmp_path):
         assert response.status_code == 200
         assert response.headers["access-control-allow-origin"] == origin
         assert "x-amz-content-sha256" in response.headers["access-control-allow-headers"].lower()
-        assert "access-control-allow-credentials" not in response.headers
+        assert response.headers["access-control-allow-credentials"] == "true"
         invalid = client.post("/v1/fortunes/daily", json={}, headers={"Origin": origin})
         assert invalid.status_code == 422 and invalid.headers["access-control-allow-origin"] == origin
 

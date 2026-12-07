@@ -6,6 +6,13 @@ from fastapi import APIRouter, Body, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.auth_browser import (
+    browser_callback_failure,
+    browser_callback_response,
+    browser_service,
+    target_for_cookie,
+    validate_browser_host,
+)
 from app.auth_models import (
     AuthorizationResult,
     AuthUser,
@@ -150,10 +157,21 @@ def social_auth_router() -> APIRouter:
             state: Annotated[str | None, Query(max_length=128)] = None,
             error: Annotated[str | None, Query(max_length=256)] = None
         ):
-            result = await service.callback(
-                provider, code=code, state=state,
-                cookie=request.cookies.get(cookie_name(provider)), error=error
-            )
+            cookie = request.cookies.get(cookie_name(provider))
+            target = target_for_cookie(cookie)
+            if target is not None:
+                validate_browser_host(request, target)
+                service = browser_service(service, target)
+            try:
+                result = await service.callback(
+                    provider, code=code, state=state, cookie=cookie, error=error
+                )
+            except DomainError as failure:
+                if target is not None:
+                    return browser_callback_failure(service, target, provider, failure)
+                raise
+            if target is not None:
+                return browser_callback_response(service, target, provider, result)
             response.delete_cookie(
                 cookie_name(provider), path="/v1/auth", secure=service.settings.secure_cookie,
                 httponly=True, samesite="lax"

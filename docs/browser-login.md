@@ -1,0 +1,100 @@
+# 브라우저 소셜 로그인 준비와 운영 활성화
+
+CR-032 · T-053. 프론트의 카카오·구글·네이버 버튼에서 로그인하고, 브라우저 세션으로 로그인 상태를 확인하는 흐름입니다. 운영 활성화 작업 T-054에 필요한 키와 외부 HTTPS 경로는 별도로 준비합니다. 운세 API와 기존 회원 데이터는 초기화하지 않습니다.
+
+## 현재 운영 상태
+
+2026-12-07 확인 기준으로 운영 Lambda는 `WOONARI_AUTH_ENABLED=false`이며, 로컬 Python 설정의 세 제공자 Client ID·Client secret 총 6개 값은 비어 있습니다. 실제 제공자 로그인을 완료했다고 볼 수 없습니다. 키를 입력하고 외부 통신을 준비하기 전에는 운영 로그인을 켜지 않습니다.
+
+전용 AWS CLI를 통한 읽기 전용 조회에서 확인한 네트워크는 다음과 같습니다. 조회 중 리소스를 변경하지 않았습니다.
+
+| 항목 | 확인한 상태 |
+|---|---|
+| 계정·리전 | Woonari 전용 계정, `ap-southeast-2` |
+| Lambda 서브넷 | 서로 다른 가용영역의 private 서브넷 2개 |
+| private 라우팅 | 공유 라우트 테이블 1개, IPv4·IPv6 기본 경로 없음 |
+| AWS 서비스 연결 | S3·DynamoDB 게이트웨이 경로 2개, Bedrock 제어·실행 인터페이스 엔드포인트 |
+| Lambda 보안그룹 송신 | 모든 프로토콜에서 IPv4 `0.0.0.0/0` 허용, IPv6 전체 허용 규칙 없음 |
+| 재사용 가능한 공개 서브넷 | `ap-southeast-2a`·`ap-southeast-2b`에 각각 존재, 인터넷 게이트웨이 기본 경로 확인 |
+
+보안그룹의 송신 허용과 실제 인터넷 경로는 별개입니다. 현재 private 서브넷에는 인터넷으로 나가는 기본 경로가 없으므로 Lambda가 외부 소셜 로그인 서버의 토큰·회원정보·서명키를 조회할 수 없습니다. Bedrock용 엔드포인트는 이 외부 서버들의 통신 경로로 사용할 수 없습니다.
+
+## 브라우저 흐름
+
+다음은 CR-032에서 준비하는 흐름입니다. 코드·테스트 준비와 운영 활성화는 구분합니다.
+
+| 메서드·경로 | 동작 |
+|---|---|
+| `GET /v1/auth/browser/providers` | 제공자 이름·설정 여부·로그인 경로 안내 |
+| `GET /v1/auth/browser/session` | 허용된 프론트의 Origin을 확인하고 로그인 상태·회원·CSRF 토큰 반환 |
+| `GET /v1/auth/browser/{provider}/login?frontend_origin=...` | 고정 허용 프론트를 선택하고 제공자 로그인 화면으로 이동 |
+| `GET /v1/auth/{provider}/callback` | 일회성 로그인 상태를 검증하고 쿠키 발급 후 선택한 프론트로 이동 |
+| `POST /v1/auth/browser/logout` | 허용 Origin·CSRF를 확인한 뒤 세션 폐기와 쿠키 삭제 |
+
+`provider`는 `kakao`, `google`, `naver`입니다. 프론트 복귀 주소는 허용한 주소의 `/?login=success`, `/?login=cancelled`, `/?login=error` 중 하나이며 임의의 외부 주소로 보내지 않습니다. 잘못되거나 만료된 로그인 상태를 정상 로그인으로 처리하지 않습니다.
+
+운영 로그인 쿠키는 `__Host-` 접두사, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`를 사용하며 Domain을 지정하지 않습니다. 브라우저 스크립트에 access/refresh 토큰을 반환하거나 URL·localStorage에 저장하지 않습니다. 프론트는 `credentials: include`로 세션을 확인하고, 로그아웃에는 서버가 발급한 CSRF 값을 `X-Woonari-CSRF` 헤더로 함께 전송합니다.
+
+세션은 15분이며 만료되면 다시 로그인합니다. 이번 브라우저 흐름에는 자동 갱신과 회원 생년월일 입력 화면을 포함하지 않습니다. 기존 Bearer 방식 회원 API의 규격은 유지합니다.
+
+## 키와 콜백 등록
+
+키는 비공개 `python_api/.env`에 등록하고 권한600을 유지합니다. 프론트 설정이나 소스·Git·채팅·명령 인자에 넣지 않습니다. 배포 시 서버의 비공개 환경변수로 전달하며 Lambda의 전체 환경변수 4KB 한도도 확인해야 합니다.
+
+| 제공자 | Python 설정 |
+|---|---|
+| 카카오 | `KAKAO_CLIENT_ID`에 REST API 키, `KAKAO_CLIENT_SECRET`에 Client secret |
+| 구글 | 웹 애플리케이션의 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| 네이버 | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET` |
+
+운영은 현재 서비스의 검증 규칙에 따라 세 제공자 6개 값을 모두 준비해야 합니다. `AUTH_PUBLIC_BASE_URL`은 `https://api.woonari.com`입니다. 각 제공자 콘솔에 등록할 운영 콜백은 다음과 같으며 새 브라우저 흐름에서도 변경하지 않습니다.
+
+- 카카오: `https://api.woonari.com/v1/auth/kakao/callback`
+- 구글: `https://api.woonari.com/v1/auth/google/callback`
+- 네이버: `https://api.woonari.com/v1/auth/naver/callback`
+
+기존 loopback 개발 콜백은 운영 주소와 별도입니다. `127.0.0.1:5178` 프론트는 `127.0.0.1:9090` API를, `localhost:5178` 프론트는 `localhost:9090` API를 사용합니다. 개발 콘솔에도 실제로 선택한 호스트의 `/v1/auth/{provider}/callback`을 등록하며 두 호스트를 섞지 않습니다. 설정값 입력과 제공자 콘솔의 앱 상태·동의 항목을 준비한 뒤 실제 브라우저 로그인으로 검증해야 합니다. [기존 소셜 설정 안내](social-login.md)를 참고하세요.
+
+## Lambda가 접속해야 하는 외부 HTTPS 서버
+
+사용자 브라우저의 제공자 로그인 화면 접속과 Lambda 서버의 토큰 교환은 서로 다른 통신입니다. 브라우저에서 로그인 화면을 열 수 있어도 Lambda의 외부 경로가 없으면 콜백을 완료할 수 없습니다.
+
+| 제공자 | 브라우저 로그인 | Lambda의 토큰·회원정보·서명키 조회 |
+|---|---|---|
+| 카카오 | `kauth.kakao.com` | `kauth.kakao.com`, `kapi.kakao.com` |
+| 구글 | `accounts.google.com` | `oauth2.googleapis.com`, `openidconnect.googleapis.com`, `www.googleapis.com` |
+| 네이버 | `nid.naver.com` | `nid.naver.com`, `openapi.naver.com` |
+
+모두 TCP 443의 고정 HTTPS 엔드포인트를 사용합니다. 네이버는 [공식 OpenID Connect 메타데이터](https://nid.naver.com/.well-known/openid-configuration)의 `/oauth2/authorize`, `/oauth2/token`, `/oauth2/jwks`를 사용합니다. 과거 OAuth 문서의 `/oauth2.0/` 경로와 혼동하지 않습니다.
+
+## 별도 승인 후 적용할 인터넷 송신안
+
+현재 존재하는 `ap-southeast-2a` 공개 서브넷과 인터넷 게이트웨이를 재사용하고, 가용영역 단위의 public NAT Gateway 1개와 Elastic IP 1개를 만드는 안입니다. 기존 공유 private 라우트 테이블에 `0.0.0.0/0 → NAT Gateway` 기본 경로 1개를 추가합니다. Lambda와 DB를 공개 서브넷으로 옮기거나 DB의 인터넷 수신을 넓히지 않습니다. public NAT는 private 자원의 외부 발신을 제공하며 인터넷의 임의 신규 연결을 허용하지 않습니다. [AWS NAT 설명](https://docs.aws.amazon.com/vpc/latest/userguide/vpc-nat-gateway.html)
+
+이 안은 아직 적용하지 않았습니다. 실제 생성 전에는 선택한 서브넷·라우트 테이블·EIP·태그·원래 경로를 비공개 배포 기록에 보존하고, 비용과 변경 범위를 확인한 뒤 승인받습니다. 관리 명령은 `./woonari aws ... --region ap-southeast-2`만 사용하며, 전용 프로필과 실제 계정 검증을 우회하지 않습니다.
+
+| 변경·주의점 | 영향 |
+|---|---|
+| public NAT 1개·EIP 1개 생성 | 유지 시간부터 비용이 발생합니다. |
+| private 기본 경로 추가 | 현재 보안그룹을 유지하면 외부 HTTPS 외의 IPv4 송신도 경로를 갖게 됩니다. |
+| 단일 가용영역 NAT 사용 | 해당 가용영역 장애 시 외부 로그인 통신이 영향을 받습니다. 다른 가용영역의 트래픽은 영역을 횡단할 수 있습니다. |
+| 기존 경로 유지 | DB의 Lambda 보안그룹 수신, Bedrock private DNS와 S3·DynamoDB의 구체적인 경로를 보존합니다. |
+
+송신을 HTTPS로 좁히는 경우에는 MySQL TCP 3306과 기존 AWS 엔드포인트 TCP 443도 함께 보존해야 합니다. 보안그룹의 TCP 443 허용만으로 목적지 호스트명을 제한할 수는 없습니다. 호스트별 제한은 별도 프록시·방화벽 설계가 필요하며 이 안에 자동 추가하지 않습니다.
+
+NAT Gateway는 시간·처리량, 공개 IPv4는 시간, 통신은 해당 데이터 전송 항목으로 과금됩니다. 다른 가용영역으로 NAT를 이용하면 영역 간 전송 비용도 확인해야 합니다. [AWS 공식 VPC 요금](https://aws.amazon.com/vpc/pricing/)에서 Sydney 조건을 확인한 뒤 견적을 제시하며, 다른 리전의 예시 금액을 월 예상액으로 사용하지 않습니다.
+
+## 운영 활성화 순서
+
+1. 세 제공자 키·운영 콜백·제공자 앱 상태를 준비합니다. 운영 키 준비 전에는 인증을 비활성화합니다.
+2. 외부 HTTPS 송신안의 비용·리소스·라우팅·복구 범위를 확인하고 별도로 승인합니다.
+3. 승인한 경로만 구성하고 DNS·TLS·토큰·서명키 조회 경로를 확인합니다. DB·Bedrock·DynamoDB 기존 연결도 다시 확인합니다.
+4. Lambda 환경변수와 실행 가드를 로그인 활성화 설정에 맞추고, 인증 스키마를 읽기 전용으로 검증한 뒤 API를 배포합니다.
+5. CORS는 고정 프론트 Origin과 credentials를 허용합니다. 필요한 CSRF 헤더와 회원 API의 PUT/PATCH를 포함한 메서드 범위를 코드와 일치시킵니다.
+6. 실제 브라우저에서 제공자별 성공·취소·잘못된 상태·15분 만료·로그아웃을 확인합니다. 쿠키·토큰을 로그나 화면에 노출하지 않습니다.
+
+2026-12-07 실제 API CloudFront 조회에서도 `Managed-CachingDisabled`의 최소·기본·최대 TTL이 모두 0이며, `Managed-AllViewerExceptHostHeader`가 쿠키·쿼리 전체와 Host 외 헤더를 전달하는 것을 확인했습니다. Origin과 CSRF 헤더를 전달하고 7개 HTTP 메서드를 허용합니다. Function URL은 `AWS_IAM`이며 별도 CORS 설정이 없으므로 CORS는 애플리케이션에서 관리합니다. 인증 응답은 `no-store`로 제공합니다. [AWS 관리 원본 요청 정책](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-origin-request-policies.html)
+
+CloudFront OAC의 `always` 서명은 Authorization 헤더를 AWS 서명으로 바꿉니다. 브라우저 세션은 HttpOnly 쿠키를 사용하므로 이 헤더에 서비스 토큰을 넣지 않습니다. 기존 Bearer 호출을 운영 CloudFront에서 그대로 사용할 수 있다고 가정하지 않습니다.
+
+비활성화 시에는 먼저 운영 인증을 끄고 API를 재배포합니다. 새 NAT 기본 경로를 제거한 뒤 NAT를 삭제하고 EIP를 해제하면 기존 private 연결 구조로 돌아갈 수 있습니다. 이때 기존 DB·Bedrock·DynamoDB 경로와 회원·세션 데이터를 삭제하지 않습니다. EIP 해제를 포함한 정리를 완료해야 유휴 리소스 과금이 남지 않습니다.

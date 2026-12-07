@@ -62,6 +62,7 @@ PUBLICATION_CODE = {
     "tools/test_auth_setup.py",
     "tools/test_python_env_migration.py",
     "tools/test_frontend_deploy.py",
+    "tools/test_frontend_auth.mjs",
     "tools/test_api_package.py",
     "tools/aws_cli_entry.py",
     "tools/woonari_git_credential.py",
@@ -71,7 +72,7 @@ INVENTORY = "python_api/tools/data/legacy_source_inventory.json"
 MANIFESTS = [
     "python_api/docs/source_manifest.json", "python_api/docs/catalog_source_manifest.json",
 ]
-# CR-026 / CR-028: permit the reviewed frontend and fortune client modules.
+# CR-026 / CR-028 / CR-032: reviewed frontend, fortune and browser auth modules.
 # New frontend paths require review before becoming part of the publication.
 FRONTEND_FILES = frozenset({
     "front/.gitignore", "front/README.md", "front/package.json",
@@ -80,6 +81,7 @@ FRONTEND_FILES = frozenset({
     "front/public/js/brand.js", "front/public/js/services.js",
     "front/public/js/fortune-api.js", "front/public/js/fortune-form.js",
     "front/public/js/fortune-result.js",
+    "front/public/js/auth-api.js", "front/public/js/auth-ui.js",
     "front/public/images/mascot.png", "front/public/images/mascot.webp",
     "front/public/images/mascot-source.webp", "front/public/images/logo-140.png",
     "front/public/images/logo-140.jpg", "front/public/images/logo-en.svg",

@@ -30,8 +30,9 @@ CloudFront는 API 응답을 캐시하지 않습니다. Lambda 리소스 정책�
 배포에서만 `InvokeFunctionUrl`과 Function URL을 통한 `InvokeFunction`을 허용합니다.
 브라우저에 AWS 키나 `X-API-Key`를 전달하지 않습니다.
 
-현재 공개 배포는 **운세 기능만** 제공합니다. `WOONARI_AUTH_ENABLED=false`로 설정하여
-소셜 로그인·회원 정보·회원 사주 API와 해당 Swagger 그룹을 등록하지 않습니다.
+현재 공개 배포는 운세 기능과 로그인 준비 상태를 제공합니다. `WOONARI_AUTH_ENABLED=false`로 설정하여
+로그인 실행·회원 정보·회원 사주 API를 등록하지 않습니다. 브라우저용 제공자 목록과 익명 세션
+조회만 공개해 로그인 화면에 준비 상태를 표시합니다. [브라우저 로그인 준비](browser-login.md)를 참고하세요.
 제공자 키 설정·실제 로그인 검증 전에는 로그인 가능한 상태로 안내하지 않습니다.
 공개 운세 요청은 로그인 없이 실행되며 공유 AI 호출 한도를 사용합니다.
 
@@ -50,9 +51,11 @@ CORS는 다음 origin만 허용합니다.
 - `http://127.0.0.1:5178`
 - `http://localhost:5178`
 
-와일드카드 origin·쿠키 인증은 사용하지 않습니다. 프론트는 `credentials: "omit"`으로
-JSON과 본문 해시를 전송하고 생년월일 정보를 localStorage·sessionStorage에 저장하지
-않습니다. CORS는 브라우저의 접근 제어이며 API 인증 수단은 아닙니다.
+와일드카드 origin은 허용하지 않습니다. 정확한 위 origin에만 credentials CORS를 허용하며,
+브라우저 로그인 세션 요청은 `credentials: "include"`를 사용합니다. 세션 쿠키는 HttpOnly이며
+변경 요청에는 정확한 Origin과 CSRF 검증을 함께 적용합니다. 기존 운세 요청은
+`credentials: "omit"`으로 JSON과 본문 해시를 전송합니다. 생년월일·로그인 토큰은
+localStorage·sessionStorage에 저장하지 않습니다. CORS는 API 인증 수단이 아닙니다.
 
 ## DB·AI 네트워크
 

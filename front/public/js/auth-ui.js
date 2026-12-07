@@ -1,0 +1,247 @@
+/** CR-032 / T-053: a provider chooser and confirmed, in-memory login status. */
+import { AuthApiError, LOGIN_PROVIDERS, browserLoginUrl, consumeLoginOutcome, createAuthClient } from "./auth-api.js";
+
+function node(document, tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+function button(document, className, text) {
+  const element = node(document, "button", className, text);
+  element.type = "button";
+  return element;
+}
+
+export function createAuthUI({ container, noticeElement, document = globalThis.document,
+  location = globalThis.location, history = globalThis.history, client = createAuthClient(),
+  navigate = (url) => location.assign(url) } = {}) {
+  const controls = node(document, "div", "auth-controls");
+  const login = button(document, "auth-login-button", "로그인");
+  login.setAttribute("aria-haspopup", "dialog");
+  login.setAttribute("aria-controls", "auth-login-dialog");
+  const account = node(document, "div", "auth-account");
+  account.hidden = true;
+  const nickname = node(document, "span", "auth-user-name");
+  const logout = button(document, "auth-logout-button", "로그아웃");
+  account.append(nickname, logout);
+  controls.append(login, account);
+  container.append(controls);
+  const notice = noticeElement || node(document, "p", "auth-feedback");
+  notice.setAttribute("role", "status");
+  notice.hidden = true;
+  if (!noticeElement) document.body.append(notice);
+
+  const dialog = node(document, "dialog", "auth-dialog");
+  dialog.id = "auth-login-dialog";
+  dialog.setAttribute("aria-labelledby", "auth-login-title");
+  const heading = node(document, "div", "auth-dialog-heading");
+  const title = node(document, "h2", "", "운아리 로그인");
+  title.id = "auth-login-title";
+  const close = button(document, "dialog-close", "×");
+  close.setAttribute("aria-label", "로그인 화면 닫기");
+  heading.append(title, close);
+  const content = node(document, "div", "auth-dialog-content");
+  const intro = node(document, "p", "auth-intro", "편한 방법으로 로그인해 주세요.");
+  const status = node(document, "p", "auth-availability");
+  status.setAttribute("role", "status");
+  const list = node(document, "div", "auth-provider-list");
+  const providerButtons = new Map();
+  for (const provider of LOGIN_PROVIDERS) {
+    const choice = button(document, `auth-provider auth-provider--${provider.provider}`);
+    choice.setAttribute("data-provider", provider.provider);
+    choice.disabled = true;
+    const symbol = node(document, "span", "auth-provider-symbol", provider.symbol);
+    symbol.setAttribute("aria-hidden", "true");
+    const label = node(document, "span", "auth-provider-label", `${provider.name}로 로그인`);
+    const availability = node(document, "small", "auth-provider-availability", "확인 중");
+    choice.append(symbol, label, availability);
+    list.append(choice);
+    providerButtons.set(provider.provider, { choice, availability });
+  }
+  const errorBox = node(document, "p", "auth-error");
+  errorBox.setAttribute("role", "alert");
+  errorBox.hidden = true;
+  const retry = button(document, "btn btn-ghost auth-retry", "다시 확인하기");
+  const hint = node(document, "p", "auth-hint", "로그인 없이도 모든 운세를 이용할 수 있어요.");
+  content.append(intro, status, list, errorBox, retry, hint);
+  dialog.append(heading, content);
+  document.body.append(dialog);
+
+  let state = { authenticated: false, user: null, csrf_token: null };
+  let providers = [];
+  let providerController;
+  let sessionController;
+  let providerVersion = 0;
+  let sessionVersion = 0;
+  let sessionTask;
+  let opener;
+  let destroyed = false;
+  let navigating = false;
+  let logoutPending = false;
+  let outcome = consumeLoginOutcome(location, history);
+
+  function announce(message) {
+    notice.textContent = message;
+    notice.hidden = !message;
+  }
+
+  function showError(error) {
+    errorBox.textContent = error instanceof AuthApiError ? error.message : "로그인을 확인하지 못했어요. 잠시 후 다시 확인해 주세요.";
+    errorBox.hidden = false;
+  }
+
+  function applySession(value) {
+    state = value;
+    login.hidden = state.authenticated;
+    account.hidden = !state.authenticated;
+    nickname.textContent = state.authenticated ? `${state.user.nickname}님` : "";
+    if (state.authenticated && dialog.open) dialog.close();
+  }
+
+  async function refreshSession() {
+    if (sessionTask) return sessionTask;
+    const revision = ++sessionVersion;
+    const controller = new AbortController();
+    sessionController = controller;
+    const work = async () => {
+      try {
+        const value = await client.session({ signal: controller.signal });
+        if (destroyed || revision !== sessionVersion) return;
+        applySession(value);
+        if (outcome === "success") {
+          announce(value.authenticated ? "로그인했어요. 반가워요." : "로그인을 확인하지 못했어요. 다시 로그인해 주세요.");
+          outcome = null;
+        }
+      } catch (error) {
+        if (destroyed || revision !== sessionVersion || error.name === "AbortError") return;
+        announce("로그인 상태를 확인하지 못했어요. 로그인 버튼에서 다시 확인해 주세요.");
+      } finally {
+        if (revision === sessionVersion) {
+          sessionTask = undefined;
+          sessionController = undefined;
+        }
+      }
+    };
+    sessionTask = Promise.resolve().then(work);
+    return sessionTask;
+  }
+
+  async function loadProviders() {
+    const revision = ++providerVersion;
+    providerController?.abort();
+    const controller = new AbortController();
+    providerController = controller;
+    errorBox.hidden = true;
+    errorBox.textContent = "";
+    retry.disabled = true;
+    status.textContent = "사용할 수 있는 로그인 방법을 확인하고 있어요.";
+    for (const { choice, availability } of providerButtons.values()) {
+      choice.disabled = true;
+      availability.textContent = "확인 중";
+    }
+    try {
+      const items = await client.providers({ signal: controller.signal });
+      if (destroyed || revision !== providerVersion || !dialog.open) return;
+      providers = items;
+      for (const provider of items) {
+        const { choice, availability } = providerButtons.get(provider.provider);
+        choice.disabled = !provider.configured;
+        availability.textContent = provider.configured ? "" : "준비 중";
+      }
+      status.textContent = items.some((provider) => provider.configured)
+        ? "원하는 로그인 방법을 선택해 주세요." : "로그인을 준비하고 있어요. 운세는 바로 이용할 수 있어요.";
+    } catch (error) {
+      if (destroyed || revision !== providerVersion || error.name === "AbortError") return;
+      status.textContent = "운세는 로그인 없이도 이용할 수 있어요.";
+      for (const { availability } of providerButtons.values()) availability.textContent = "확인 필요";
+      showError(error);
+    } finally {
+      if (revision === providerVersion) {
+        providerController = undefined;
+        retry.disabled = false;
+      }
+    }
+  }
+
+  async function open(trigger = login) {
+    if (destroyed || dialog.open || state.authenticated) return;
+    opener = trigger;
+    navigating = false;
+    dialog.showModal();
+    return Promise.allSettled([loadProviders(), refreshSession()]);
+  }
+
+  login.addEventListener("click", () => open(login));
+  close.addEventListener("click", () => dialog.close());
+  retry.addEventListener("click", () => Promise.allSettled([loadProviders(), refreshSession()]));
+  dialog.addEventListener("close", () => {
+    providerVersion += 1;
+    providerController?.abort();
+    providerController = undefined;
+    navigating = false;
+    (state.authenticated ? logout : opener)?.focus();
+  });
+  for (const provider of LOGIN_PROVIDERS) {
+    providerButtons.get(provider.provider).choice.addEventListener("click", () => {
+      const selected = providers.find((item) => item.provider === provider.provider);
+      if (!selected?.configured || navigating) return;
+      try {
+        const url = browserLoginUrl(selected.provider, selected.login_path, location.origin);
+        navigating = true;
+        for (const { choice } of providerButtons.values()) choice.disabled = true;
+        retry.disabled = true;
+        status.textContent = `${provider.name} 로그인 화면으로 이동하고 있어요.`;
+        navigate(url);
+      } catch (error) {
+        navigating = false;
+        for (const item of providers) providerButtons.get(item.provider).choice.disabled = !item.configured;
+        retry.disabled = false;
+        showError(error);
+      }
+    });
+  }
+  logout.addEventListener("click", async () => {
+    if (!state.authenticated || logoutPending) return;
+    logoutPending = true;
+    logout.disabled = true;
+    sessionVersion += 1;
+    sessionController?.abort();
+    sessionTask = undefined;
+    try {
+      await client.logout(state.csrf_token);
+      if (destroyed) return;
+      applySession({ authenticated: false, user: null, csrf_token: null });
+      announce("로그아웃했어요.");
+    } catch (error) {
+      if (destroyed) return;
+      if (error.code === "auth_expired") applySession({ authenticated: false, user: null, csrf_token: null });
+      announce(error instanceof AuthApiError ? error.message : "로그아웃을 확인하지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      logoutPending = false;
+      logout.disabled = false;
+    }
+  });
+
+  if (outcome === "cancelled" || outcome === "error") {
+    announce(outcome === "cancelled" ? "로그인을 취소했어요. 운세는 계속 이용할 수 있어요."
+      : "로그인을 마치지 못했어요. 다시 시도해 주세요.");
+    outcome = null;
+  }
+  const ready = refreshSession();
+  return {
+    ready, open,
+    destroy() {
+      destroyed = true;
+      providerVersion += 1;
+      sessionVersion += 1;
+      providerController?.abort();
+      sessionController?.abort();
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      controls.remove();
+      if (!noticeElement) notice.remove();
+    },
+  };
+}

@@ -97,6 +97,11 @@ class SocialOAuthGateway:
         return definition.authorize + "?" + urlencode(parameters)
 
     async def _json(self, method: str, url: str, **kwargs) -> dict:
+        if self._owns_client and self._client.is_closed:
+            # A cached Lambda application runs ASGI shutdown after each request.
+            # Reopen only the client this gateway owns; injected clients retain
+            # their caller's lifecycle and never trigger an unexpected network.
+            self._client = httpx.AsyncClient(timeout=15, trust_env=False, follow_redirects=False)
         try:
             response = await self._client.request(
                 method, url, follow_redirects=False, timeout=15, **kwargs

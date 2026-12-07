@@ -75,9 +75,15 @@ class AuthService:
             raise DomainError("social_not_configured", f"{_NAMES[provider]} 로그인 앱 설정이 필요합니다.", 503)
         return self.settings.credentials(provider)
 
-    async def begin(self, provider: SocialProvider) -> tuple[AuthorizationResult, str]:
+    async def begin(
+        self, provider: SocialProvider, *, browser_origin: str | None = None
+    ) -> tuple[AuthorizationResult, str]:
         client_id, _ = self._configured(provider)
         state, cookie = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        if browser_origin is not None:
+            from app.auth_browser import target_for_origin
+
+            cookie = target_for_origin(browser_origin).prefix + cookie
         verifier, nonce = secrets.token_urlsafe(48), secrets.token_urlsafe(32)
         now = self.clock()
         url = self.gateway.authorization_url(
@@ -147,6 +153,12 @@ class AuthService:
 
     async def logout(self, access_token: str) -> None:
         await self.me(access_token)
+        await run_in_threadpool(self.store.logout, token_hash(access_token), now=self.clock())
+
+    async def logout_browser(self, access_token: str) -> None:
+        """Revoke the cookie's own session, including an expired access window."""
+        if not _valid_token(access_token, "wn_at_"):
+            raise DomainError("unauthorized", "유효한 로그인 토큰이 필요합니다.", 401)
         await run_in_threadpool(self.store.logout, token_hash(access_token), now=self.clock())
 
     def _validate_member_birth(self, birth: Birth) -> None:

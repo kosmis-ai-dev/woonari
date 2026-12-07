@@ -45,7 +45,7 @@ API가 꺼져 있거나 요청에 실패해도 운영 API로 자동 전환하지
 | 항목 | 입력할 값 |
 |---|---|
 | `AUTH_PUBLIC_BASE_URL` | 로컬은 `http://127.0.0.1:9090`, 운영은 공개 API의 HTTPS 주소 |
-| `WOONARI_AUTH_ENABLED` | 기본 `true`. 현재 공개 Lambda는 `false`로 소셜·회원 경로를 등록하지 않음 |
+| `WOONARI_AUTH_ENABLED` | 기본 `true`. 현재 공개 Lambda는 `false`로 로그인 실행·회원 경로를 숨기며 브라우저 제공자 준비 상태·익명 세션만 공개 |
 | `KAKAO_CLIENT_ID` | 카카오 REST API 키 |
 | `KAKAO_CLIENT_SECRET` | 카카오 Client secret |
 | `GOOGLE_CLIENT_ID` | Google 웹 애플리케이션 OAuth Client ID |

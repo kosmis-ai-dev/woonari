@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.ai import Interpreter, OpenAIInterpreter, validate_interpretation
 from app.ai_quota import DailyAIQuota
+from app.auth_browser import browser_auth_router
 from app.auth_router import MEMBER_BIRTH_TAG, social_auth_router
 from app.auth_router import TAG as AUTH_TAG
 from app.auth_service import AuthService
@@ -180,6 +181,7 @@ def create_app(
     from app.auth_store import SQLiteAuthStore
 
     application.state.auth_store = auth_store if auth_store is not None else SQLiteAuthStore(state_root / "auth/auth.sqlite3")
+    application.state.auth_settings = social_configuration
     application.state.auth_service = AuthService(
         social_configuration,
         application.state.auth_store,
@@ -191,9 +193,9 @@ def create_app(
         application.add_middleware(
             CORSMiddleware,
             allow_origins=list(configuration.woonari_cors_origins),
-            allow_credentials=False,
-            allow_methods=["GET", "HEAD", "POST", "OPTIONS"],
-            allow_headers=["Content-Type", "X-API-Key", "X-Amz-Content-Sha256", "Authorization"],
+            allow_credentials=True,
+            allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "OPTIONS"],
+            allow_headers=["Content-Type", "X-API-Key", "X-Amz-Content-Sha256", "Authorization", "X-Woonari-CSRF"],
             max_age=600,
         )
 
@@ -467,6 +469,7 @@ def create_app(
 
     if configuration.woonari_auth_enabled:
         application.include_router(social_auth_router())
+    application.include_router(browser_auth_router(enabled=configuration.woonari_auth_enabled))
     application.include_router(router)
     return application
 

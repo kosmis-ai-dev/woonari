@@ -18,7 +18,7 @@ CR-029부터 현재 화면의 호스트명으로 API 주소를 선택합니다.
 | `https://woonari.com`, `https://www.woonari.com` 등 다른 호스트 | `https://api.woonari.com` |
 
 로컬 API가 꺼져 있거나 요청에 실패하면 연결 오류를 표시하며 운영 API로 재전송하지 않습니다.
-브라우저에 API 키·로그인 토큰을 넣지 않습니다. 요청 본문의 SHA-256 헤더는 Lambda 원본 서명을 위한 공개 무결성
+브라우저 자바스크립트에 API 키·로그인 토큰을 전달하지 않습니다. 요청 본문의 SHA-256 헤더는 Lambda 원본 서명을 위한 공개 무결성
 값입니다. 같은 UTF-8 JSON 문자열을 해시하고 전송하며 자동 재시도하지 않습니다.
 
 공개 API의 배포·CORS·공유 호출 한도는 [Lambda 배포 안내](../docs/lambda-deployment.md)를
@@ -34,13 +34,22 @@ CR-031부터 AI 응답의 `interpretation.encouragement`에 위로 문장 `messa
 않습니다. 해당 항목이 없는 이전 응답은 기존 풀이를 표시하고, 계산만 확인한 결과에는
 위로나 대안을 임의로 만들지 않습니다.
 
+## 로그인 준비
+
+CR-032의 로그인 버튼은 카카오·구글·네이버를 선택하고 브라우저 세션 상태와 로그아웃을
+제공합니다. 키가 없거나 운영 인증이 비활성인 제공자는 준비 중으로 표시합니다.
+로그인 성공은 API의 세션 조회로 확인하며 URL의 성공 표시만으로 판단하지 않습니다.
+토큰은 API의 HttpOnly 쿠키에만 보관하고 자바스크립트·저장소에는 넣지 않습니다.
+브라우저 세션은 최대15분이며 만료 후 다시 로그인합니다. 운세는 로그인 없이 이용할 수 있습니다.
+실제 인증 설정과 운영 외부 통신 조건은 [브라우저 로그인 안내](../docs/browser-login.md)를 참고하세요.
+
 ## 구조
 
 ```
 public/
   index.html
   css/style.css
-  js/          # main · brand · services · fortune-api · fortune-form · fortune-result
+  js/          # main · brand · services · fortune-* · auth-api · auth-ui
   images/      # 마스코트 · 로고
 ```
 

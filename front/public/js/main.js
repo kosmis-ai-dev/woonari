@@ -2,6 +2,7 @@ import { brandMark } from "./brand.js";
 import { SERVICE_GROUPS } from "./services.js";
 import MASCOT from "../images/mascot.png";
 import { createFortuneDialog } from "./fortune-form.js";
+import { createAuthUI } from "./auth-ui.js";
 
 const app = document.querySelector("#app");
 
@@ -44,10 +45,12 @@ app.innerHTML = `
   <div class="site">
     <header class="topbar">
       ${brandMark({ size: "sm", link: true })}
-      <div class="mascot-chip" aria-hidden="true">
-        ${mascotImg()}
+      <div class="topbar-actions">
+        <div class="mascot-chip" aria-hidden="true">${mascotImg()}</div>
+        <div data-auth-container></div>
       </div>
     </header>
+    <p class="auth-feedback" data-auth-notice role="status" hidden></p>
 
     <main id="top">
       <section class="hero" aria-label="운아리 소개">
@@ -134,6 +137,10 @@ const toast = app.querySelector(".toast");
 const toastTitle = app.querySelector(".toast-title");
 const toastBody = app.querySelector(".toast-body");
 const fortuneDialog = createFortuneDialog({ mascotUrl: MASCOT });
+createAuthUI({
+  container: app.querySelector("[data-auth-container]"),
+  noticeElement: app.querySelector("[data-auth-notice]"),
+});
 let toastTimer;
 
 function showToast(title, body) {
