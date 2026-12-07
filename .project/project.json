@@ -412,6 +412,12 @@
       "by": "ai",
       "change": "CR-032",
       "text": "T-053 완료: 브라우저 쿠키 로그인/확정 세션/Origin·CSRF 로그아웃·3사 준비 UI와 warm HTTP 수명 보완. 전체1912개 중1910통과 후 테스트 쿠키헤더 파서2건을 수정하고 신규41개·실패2개 재검증 통과; 기존인증258·게시135/최종40·Node35·Ruff/컴파일/빌드 통과. localhost/1279090(99경로)·공개API(83경로)의 준비 상태/CORS/Origin/쿠키삭제·운세목록, 모바일320px/Escape포커스/실제운영선택창을 확인. 기존Lambda·정적파일만 배포했고 DB/인프라·키·실제OAuth·AI호출은 변경/수행하지 않았다."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-033",
+      "text": "완료: .env 네이버 ID/secret 존재·권한600을 값 비노출 확인, 공식9090/18101 재기동. localhost/127에서 네이버true·타매체false, HTTPS 인가URL302/콜백호스트/PKCE·state·nonce/HttpOnly쿠키·익명세션·잘못된origin403 확인. Chrome 네이버 활성 버튼 확인. 제공자 인증·회원로그인 성공은 미검증, 운영false·키·네트워크·AI는 변경하지 않았다."
     }
   ]
 }

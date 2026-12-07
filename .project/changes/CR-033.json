@@ -1,0 +1,38 @@
+{
+  "id": "CR-033",
+  "title": "등록한 네이버 키의 로컬 로그인 반영 확인",
+  "request": "네이버 api 로그인 키값은 등록했음",
+  "summary": "등록한 네이버 Client ID/secret을 Python Settings가 읽는지 확인하고 공식 로컬 서버에 반영한다. 로그인 선택창과 고정 로그인 시작 URL·콜백을 값 비노출로 확인하고 실제 제공자 로그인 성공·운영 활성화와 구분한다.",
+  "status": "done",
+  "impact": {
+    "features": [
+      "F12",
+      "F13",
+      "F05"
+    ],
+    "verifyFeatures": [],
+    "tasksAdded": [
+      "T-055"
+    ],
+    "tasksReworked": [],
+    "tasksUpdated": [],
+    "tasksVerify": [],
+    "planChanged": false
+  },
+  "createdAt": "2026-12-07",
+  "updatedAt": "2026-12-07",
+  "history": [
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-033",
+      "text": "접수·착수: 네이버 키 존재/권한을 값 비노출로 확인했다. 공식 로컬 재가동과 네이버 시작 URL/선택창을 확인하며 운영 활성화·새 네트워크는 포함하지 않는다."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-033",
+      "text": "완료: .env 네이버 ID/secret 존재·권한600을 값 비노출 확인, 공식9090/18101 재기동. localhost/127에서 네이버true·타매체false, HTTPS 인가URL302/콜백호스트/PKCE·state·nonce/HttpOnly쿠키·익명세션·잘못된origin403 확인. Chrome 네이버 활성 버튼 확인. 제공자 인증·회원로그인 성공은 미검증, 운영false·키·네트워크·AI는 변경하지 않았다."
+    }
+  ]
+}
