@@ -20,5 +20,11 @@ export default defineConfig({
   build: {
     outDir: resolve(__dirname, "dist"),
     emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        main: resolve(__dirname, "public/index.html"),
+        member: resolve(__dirname, "public/my-saju.html"),
+      },
+    },
   },
 });

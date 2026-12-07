@@ -65,6 +65,7 @@ def mock_build(monkeypatch, root, *, files=None):
     dist.mkdir(parents=True)
     values = files if files is not None else {
         "index.html": b"<main>unit frontend</main>",
+        "my-saju.html": b"<main>unit member page</main>",
         "assets/main-unit.js": b"unit javascript",
         "assets/mascot-unit.png": b"unit mascot bytes"
     }
@@ -155,7 +156,7 @@ def test_build_uses_clean_environment_and_upload_order_is_index_last(private_pro
     actual_dist, files = deploy.build_artifacts()
     assert actual_dist == dist
     assert [path.relative_to(dist).as_posix() for path in files] == [
-        "assets/main-unit.js", "assets/mascot-unit.png", "index.html"
+        "assets/main-unit.js", "assets/mascot-unit.png", "my-saju.html", "index.html"
     ]
     command, options = calls[0]
     assert command == ["/fixture/private/npm", "run", "build"]
@@ -166,7 +167,8 @@ def test_build_uses_clean_environment_and_upload_order_is_index_last(private_pro
 
 @pytest.mark.parametrize("bad_name", [
     ".env", "api.env", "settings.json", "api/result.py", "assets/source.js.map",
-    "assets/config.json", "assets/.env.js", "assets/.local/token.js", "assets/.git/config.js"
+    "assets/config.json", "assets/.env.js", "assets/.local/token.js", "assets/.git/config.js",
+    "other.html", "my-saju/index.html", "assets/page.html"
 ])
 def test_build_rejects_secret_hidden_source_and_non_asset_paths_before_upload(
     private_project, monkeypatch, bad_name
@@ -199,6 +201,12 @@ def test_build_requires_index_and_does_not_upload_an_incomplete_output(private_p
         deploy.build_artifacts()
 
 
+def test_missing_member_entry_is_rejected_before_upload(private_project, monkeypatch):
+    mock_build(monkeypatch, private_project, files={"index.html": b"unit main"})
+    with pytest.raises(deploy.DeploymentError, match="빌드 결과"):
+        deploy.build_artifacts()
+
+
 def test_upload_sends_only_validated_assets_with_private_owner_and_hashes(private_project, monkeypatch):
     dist, _ = mock_build(monkeypatch, private_project)
     calls = []
@@ -213,7 +221,7 @@ def test_upload_sends_only_validated_assets_with_private_owner_and_hashes(privat
     state = state_value() | {"bucket": "woonari-frontend-111122223333-ap-southeast-2"}
     deploy.upload_artifacts(state)
     keys = [args[args.index("--key") + 1] for _, _, args, _ in calls]
-    assert keys == ["assets/main-unit.js", "assets/mascot-unit.png", "index.html"]
+    assert keys == ["assets/main-unit.js", "assets/mascot-unit.png", "my-saju.html", "index.html"]
     assert all((service, operation) == ("s3api", "put-object") for service, operation, _, _ in calls)
     for _, _, arguments, _ in calls:
         key = arguments[arguments.index("--key") + 1]
@@ -224,7 +232,7 @@ def test_upload_sends_only_validated_assets_with_private_owner_and_hashes(privat
         assert arguments[arguments.index("--metadata") + 1] == "sha256=" + hashlib.sha256((dist / key).read_bytes()).hexdigest()
         cache = arguments[arguments.index("--cache-control") + 1]
         assert ("immutable" in cache) == key.startswith("assets/")
-        assert ("no-cache" in cache) == (key == "index.html")
+        assert ("no-cache" in cache) == (key in {"index.html", "my-saju.html"})
     assert set(state["asset_manifest"]) == set(keys)
     assert saved and saved[0]["asset_manifest"] == state["asset_manifest"]
 

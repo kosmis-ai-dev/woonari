@@ -9,8 +9,8 @@ import { AuthApiError, browserLoginUrl, consumeLoginOutcome, createAuthClient, r
 import { createAuthUI } from "../front/public/js/auth-ui.js";
 
 const CSRF = "a".repeat(64);
-const anonymous = { authenticated: false, user: null, csrf_token: null };
-const member = { authenticated: true, user: { nickname: "운아리" }, csrf_token: CSRF };
+const anonymous = { authenticated: false, user: null, csrf_token: null, refresh_available: false, requires_birth_registration: false };
+const member = { authenticated: true, user: { id: "owner-a", nickname: "운아리" }, csrf_token: CSRF, refresh_available: true, requires_birth_registration: false };
 const response = (data, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
 const providerData = (configured = false) => ({ items: ["kakao", "google", "naver"].map((provider) => ({
   provider, name: provider, configured, login_path: `/v1/auth/browser/${provider}/login`,
@@ -32,11 +32,11 @@ test("provider destinations are exact known relative paths, including disabled e
   assert.throws(() => browserLoginUrl("kakao", "//outside.invalid/login", "https://woonari.com"));
 });
 
-test("session state keeps only a safe displayed nickname and in-memory CSRF", () => {
+test("session state keeps nickname and an in-memory owner guard, without email or tokens", () => {
   const actual = readSession({ ...member, user: { nickname: "  별빛  ", id: "private-user-id", email: "private-address", access_token: "not-for-browser" } });
-  assert.deepEqual(actual, { ...member, user: { nickname: "별빛" } });
+  assert.deepEqual(actual, { ...member, user: { id: "private-user-id", nickname: "별빛" } });
   assert.deepEqual(readSession(anonymous), anonymous);
-  assert.equal(readSession({ ...member, user: { nickname: null } }).user.nickname, "회원");
+  assert.equal(readSession({ ...member, user: { id: "owner-a", nickname: null } }).user.nickname, "회원");
   for (const value of [{ ...member, csrf_token: null }, { ...member, csrf_token: "A".repeat(64) },
     { ...member, user: [] }, { authenticated: true }, { access_token: "wrong-contract" }]) {
     assert.throws(() => readSession(value), AuthApiError);
@@ -63,7 +63,7 @@ test("browser auth uses cookies and logout hashes exactly '{}' without a bearer 
   await client.providers();
   await client.session();
   await client.logout(CSRF);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   for (const { options } of calls) {
     assert.equal(options.credentials, "include");
     assert.equal(options.cache, "no-store");
@@ -71,7 +71,7 @@ test("browser auth uses cookies and logout hashes exactly '{}' without a bearer 
     assert.equal("Authorization" in options.headers, false);
     assert.equal("Origin" in options.headers, false);
   }
-  const { options } = calls[2];
+  const { options } = calls.at(-1);
   assert.equal(options.method, "POST");
   assert.equal(options.body, "{}");
   assert.equal(options.headers["X-Woonari-CSRF"], CSRF);
@@ -111,7 +111,7 @@ test("unavailable endpoints, invalid CSRF and timeouts never cause automatic ret
   assert.equal(calls, 2);
   const expired = createAuthClient({ cryptoImpl: webcrypto, fetchImpl: async () => response({}, 401) });
   assert.deepEqual(await expired.session(), anonymous);
-  await assert.rejects(expired.logout(CSRF), { code: "auth_expired" });
+  assert.equal((await expired.logout(CSRF)).logged_out, true);
 });
 
 class Element {

@@ -163,8 +163,8 @@ def test_three_provider_logins_issue_only_service_tokens(auth_context, provider)
         assert value["access_token"].startswith("wn_at_")
         assert value["refresh_token"].startswith("wn_rt_")
         assert value["token_type"] == "bearer"
-        assert value["expires_in"] == 900
-        assert value["refresh_expires_in"] == 30 * 24 * 60 * 60
+        assert value["expires_in"] == 1800
+        assert value["refresh_expires_in"] == 48 * 60 * 60
         assert value["is_new_user"] is True
         assert value["user"]["providers"] == [provider]
         assert "subject" not in value["user"]

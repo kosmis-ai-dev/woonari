@@ -211,7 +211,7 @@ def test_expired_or_revoked_access_tokens_cannot_read_or_write_birth(auth_contex
         headers, value = auth_headers(client)
         client.put(PATH, headers=headers, json=SOLAR).raise_for_status()
         if revocation == "expired":
-            clock[0] += 901
+            clock[0] += value["expires_in"] + 1
         elif revocation == "logout":
             client.post("/v1/auth/logout", headers=headers).raise_for_status()
         else:

@@ -11,6 +11,24 @@ const FRONTEND_ORIGINS = new Set([
   "http://localhost:5178", "http://127.0.0.1:5178",
 ]);
 const CSRF_PATTERN = /^[a-f0-9]{64}$/;
+let refreshFlight;
+let mutationQueue = Promise.resolve();
+
+export function canonicalFrontendTarget(location) {
+  if (location?.hostname !== "www.woonari.com") return null;
+  const target = new URL("https://woonari.com/");
+  target.pathname = typeof location.pathname === "string" ? location.pathname : "/";
+  target.search = location.search || "";
+  target.hash = location.hash || "";
+  return target.href;
+}
+
+export function startFrontend(location, mount) {
+  const canonical = canonicalFrontendTarget(location);
+  if (canonical) { location.replace(canonical); return false; }
+  mount();
+  return true;
+}
 
 export class AuthApiError extends Error {
   constructor(message, code = "auth_unavailable", status = 0) {
@@ -42,15 +60,21 @@ export function readProviders(data) {
 }
 
 export function readSession(data) {
-  if (data?.authenticated === false && data.user == null && data.csrf_token == null) {
-    return { authenticated: false, user: null, csrf_token: null };
+  const refreshAvailable = data?.refresh_available === true;
+  const requiresBirth = data?.requires_birth_registration === true;
+  if (data?.authenticated === false && data.user == null
+    && (refreshAvailable ? typeof data.csrf_token === "string" && CSRF_PATTERN.test(data.csrf_token) : data.csrf_token == null)) {
+    return { authenticated: false, user: null, csrf_token: refreshAvailable ? data.csrf_token : null,
+      refresh_available: refreshAvailable, requires_birth_registration: false };
   }
   if (data?.authenticated !== true || !data.user || typeof data.user !== "object" || Array.isArray(data.user)
     || typeof data.csrf_token !== "string" || !CSRF_PATTERN.test(data.csrf_token)) throw invalidResponse();
   const nickname = typeof data.user.nickname === "string" ? data.user.nickname.trim().slice(0, 80) : "";
-  // Only the displayed nickname stays in memory; user IDs, emails and provider
-  // tokens are not needed by the header and are not copied into client state.
-  return { authenticated: true, user: { nickname: nickname || "회원" }, csrf_token: data.csrf_token };
+  // The owner ID stays in memory only to prevent saving an old form to a
+  // different account. It is never rendered, persisted or put in a URL.
+  if (typeof data.user.id !== "string" || !data.user.id || data.user.id.length > 128) throw invalidResponse();
+  return { authenticated: true, user: { id: data.user.id, nickname: nickname || "회원" }, csrf_token: data.csrf_token,
+    refresh_available: refreshAvailable, requires_birth_registration: data.requires_birth_registration === undefined ? true : requiresBirth };
 }
 
 export function browserLoginUrl(provider, loginPath, frontendOrigin) {
@@ -74,8 +98,20 @@ export function consumeLoginOutcome(location, history) {
   return outcomes.length === 1 && ["success", "cancelled", "error"].includes(outcomes[0]) ? outcomes[0] : null;
 }
 
-export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = globalThis.crypto, timeoutMs = 15000 } = {}) {
-  async function request(path, { method = "GET", csrf, signal } = {}) {
+export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = globalThis.crypto,
+  timeoutMs = 15000, locks = globalThis.navigator?.locks } = {}) {
+  let lastSession;
+  const anonymous = () => ({ authenticated: false, user: null, csrf_token: null,
+    refresh_available: false, requires_birth_registration: false });
+
+  function withSessionLock(work) {
+    if (typeof locks?.request === "function") return locks.request("woonari-auth-refresh", { mode: "exclusive" }, work);
+    const result = mutationQueue.then(work, work);
+    mutationQueue = result.catch(() => {});
+    return result;
+  }
+
+  async function request(path, { method = "GET", csrf, payload, signal } = {}) {
     const controller = new AbortController();
     const cancel = () => controller.abort();
     if (signal?.aborted) cancel();
@@ -83,7 +119,7 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const headers = { Accept: "application/json" };
-      const body = method === "POST" ? "{}" : undefined;
+      const body = ["POST", "PUT", "PATCH"].includes(method) ? JSON.stringify(payload ?? {}) : undefined;
       if (body) {
         if (typeof csrf !== "string" || !CSRF_PATTERN.test(csrf)) throw new AuthApiError("로그인 상태를 다시 확인해 주세요.", "invalid_csrf");
         headers["Content-Type"] = "application/json";
@@ -94,13 +130,16 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
         method, credentials: "include", mode: "cors", cache: "no-store", referrerPolicy: "no-referrer",
         headers, ...(body ? { body } : {}), signal: controller.signal,
       });
-      if (response.status === 401) {
-        if (method === "GET") return { authenticated: false, user: null, csrf_token: null };
-        throw new AuthApiError("로그인 시간이 지났어요. 다시 로그인해 주세요.", "auth_expired", 401);
-      }
-      if (!response.ok) throw new AuthApiError("지금은 로그인을 확인할 수 없어요. 잠시 후 다시 확인해 주세요.", "auth_unavailable", response.status);
       let result;
       try { result = await response.json(); } catch { throw invalidResponse(); }
+      if (!response.ok) {
+        const code = typeof result?.error?.code === "string" && /^[a-z_]{1,64}$/.test(result.error.code)
+          ? result.error.code : response.status === 401 ? "auth_expired" : "auth_unavailable";
+        const message = response.status === 401 ? "로그인 시간이 지났어요. 다시 로그인해 주세요."
+          : response.status === 422 && typeof result?.error?.message === "string" && result.error.message.length < 400
+            ? result.error.message : "지금은 정보를 확인할 수 없어요. 잠시 후 다시 확인해 주세요.";
+        throw new AuthApiError(message, code, response.status);
+      }
       return result;
     } catch (error) {
       if (signal?.aborted) throw new DOMException("로그인 확인을 닫았습니다.", "AbortError");
@@ -111,13 +150,107 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
       signal?.removeEventListener("abort", cancel);
     }
   }
+
+  async function rawSession(options) {
+    try { return readSession(await request("/v1/auth/browser/session", options)); }
+    catch (error) { if (error.status === 401) return anonymous(); throw error; }
+  }
+
+  async function recoverUnlocked() {
+    const current = await rawSession();
+    if (current.authenticated || !current.refresh_available) return current;
+    try {
+      return readSession(await request("/v1/auth/browser/refresh", { method: "POST", csrf: current.csrf_token }));
+    } catch (error) { if (error.status === 401) return anonymous(); throw error; }
+  }
+
+  async function recover() {
+    if (typeof locks?.request !== "function") {
+      throw new AuthApiError("안전한 로그인 확인을 위해 다시 로그인해 주세요.", "auth_refresh_unavailable", 401);
+    }
+    if (!refreshFlight) {
+      // Re-read inside the cross-tab lock; never reuse a captured refresh proof.
+      const flight = withSessionLock(recoverUnlocked);
+      refreshFlight = flight;
+      void flight.finally(() => { if (refreshFlight === flight) refreshFlight = undefined; }).catch(() => {});
+    }
+    return refreshFlight;
+  }
+
+  async function session(options = {}) {
+    let value = await rawSession(options);
+    if (!value.authenticated && value.refresh_available) value = await recover();
+    if (options.signal?.aborted) throw new DOMException("로그인 확인을 닫았습니다.", "AbortError");
+    lastSession = value;
+    return value;
+  }
+
+  function sameOwner(current, ownerId) {
+    if (ownerId && current.user?.id !== ownerId) {
+      throw new AuthApiError("로그인한 회원이 바뀌었어요. 저장된 정보를 다시 확인해 주세요.", "account_changed", 409);
+    }
+  }
+
+  async function memberRequest(path, { method = "GET", payload, signal, ownerId } = {}) {
+    if (method !== "GET" && (typeof ownerId !== "string" || !ownerId)) {
+      throw new AuthApiError("회원 정보를 다시 확인한 뒤 저장해 주세요.", "invalid_owner_context");
+    }
+    if (method !== "GET") return withSessionLock(async () => {
+      let current = await rawSession({ signal });
+      if (!current.authenticated && current.refresh_available) {
+        if (typeof locks?.request !== "function") throw new AuthApiError("다시 로그인한 뒤 저장해 주세요.", "auth_refresh_unavailable", 401);
+        current = await recoverUnlocked();
+      }
+      if (!current.authenticated) throw new AuthApiError("내 사주를 저장하려면 로그인해 주세요.", "auth_expired", 401);
+      sameOwner(current, ownerId || lastSession?.user?.id);
+      lastSession = current;
+      try { return await request(path, { method, payload, signal, csrf: current.csrf_token }); }
+      catch (error) {
+        if (error.status === 401 && error.code === "unauthorized" && typeof locks?.request === "function" && !signal?.aborted) {
+          const recovered = await recoverUnlocked();
+          if (!recovered.authenticated) throw new AuthApiError("로그인 시간이 지났어요. 다시 로그인해 주세요.", "auth_expired", 401);
+          sameOwner(recovered, ownerId || current.user.id);
+          lastSession = recovered;
+          throw new AuthApiError("로그인을 다시 확인했어요. 내용을 확인한 뒤 저장 버튼을 다시 눌러 주세요.", "save_confirmation_required", 401);
+        }
+        throw error;
+      }
+    });
+    let current = await session({ signal });
+    if (!current.authenticated) throw new AuthApiError("내 사주를 보려면 로그인해 주세요.", "auth_expired", 401);
+    sameOwner(current, ownerId);
+    try {
+      return await request(path, { method, payload, signal, csrf: current.csrf_token });
+    } catch (error) {
+      // These owner-profile routes reject unauthorized requests before mutation.
+      // Do not replay CSRF errors, timeouts, transport errors or unknown failures.
+      if (error.status !== 401 || error.code !== "unauthorized" || signal?.aborted) throw error;
+      current = await recover();
+      lastSession = current;
+      if (!current.authenticated) throw new AuthApiError("로그인 시간이 지났어요. 다시 로그인해 주세요.", "auth_expired", 401);
+      sameOwner(current, ownerId);
+      return request(path, { method, payload, signal, csrf: current.csrf_token });
+    }
+  }
+
   return {
     async providers(options) { return readProviders(await request("/v1/auth/browser/providers", options)); },
-    async session(options) { return readSession(await request("/v1/auth/browser/session", options)); },
+    session,
     async logout(csrf, options = {}) {
-      const result = await request("/v1/auth/browser/logout", { ...options, method: "POST", csrf });
-      if (result?.logged_out !== true) throw invalidResponse();
-      return result;
+      if (typeof csrf !== "string" || !CSRF_PATTERN.test(csrf)) throw new AuthApiError("로그인 상태를 다시 확인해 주세요.", "invalid_csrf");
+      return withSessionLock(async () => {
+        const current = await rawSession(options);
+        const result = current.csrf_token ? await request("/v1/auth/browser/logout", {
+          ...options, method: "POST", csrf: current.csrf_token,
+        }) : { logged_out: true };
+        if (result?.logged_out !== true) throw invalidResponse();
+        lastSession = anonymous();
+        return result;
+      });
     },
+    getBirth(options) { return memberRequest("/v1/auth/browser/me/birth", options); },
+    saveBirth(birth, options = {}) { return memberRequest("/v1/auth/browser/me/birth", { ...options, method: "PUT", payload: birth }); },
+    patchBirth(changes, options = {}) { return memberRequest("/v1/auth/browser/me/birth", { ...options, method: "PATCH", payload: changes }); },
+    getSaju(options) { return memberRequest("/v1/auth/browser/me/saju", options); },
   };
 }

@@ -10,6 +10,8 @@ from datetime import datetime
 from fastapi.concurrency import run_in_threadpool
 
 from app.auth_models import (
+    ACCESS_SECONDS,
+    REFRESH_SECONDS,
     AuthorizationResult,
     AuthUser,
     BirthProfilePatch,
@@ -23,12 +25,10 @@ from app.auth_models import (
 from app.auth_providers import SocialOAuthGateway
 from app.auth_settings import AuthSettings
 from app.auth_store import AuthStore
-from app.calendar import KST, solar_birth
+from app.calendar import KST, calculate_saju, solar_birth
 from app.errors import DomainError
 from app.models import Birth
 
-ACCESS_SECONDS = 15 * 60
-REFRESH_SECONDS = 30 * 24 * 60 * 60
 STATE_SECONDS = 10 * 60
 _OPAQUE = re.compile(r"[A-Za-z0-9_-]{40,128}\Z")
 _NAMES = {SocialProvider.kakao: "카카오", SocialProvider.google: "구글", SocialProvider.naver: "네이버"}
@@ -48,6 +48,11 @@ def _token(prefix: str) -> str:
 
 def _valid_token(value: str, prefix: str) -> bool:
     return value.startswith(prefix) and bool(_OPAQUE.fullmatch(value[len(prefix):]))
+
+
+def is_refresh_token(value: str | None) -> bool:
+    """Check shape only; validity and identity require the stored session."""
+    return isinstance(value, str) and _valid_token(value, "wn_rt_")
 
 
 class AuthService:
@@ -155,9 +160,14 @@ class AuthService:
         await self.me(access_token)
         await run_in_threadpool(self.store.logout, token_hash(access_token), now=self.clock())
 
-    async def logout_browser(self, access_token: str) -> None:
-        """Revoke the cookie's own session, including an expired access window."""
-        if not _valid_token(access_token, "wn_at_"):
+    async def logout_browser(self, access_token: str | None = None, *, refresh_token: str | None = None) -> None:
+        """Revoke this browser session even after its access window expires."""
+        if refresh_token is not None:
+            if not is_refresh_token(refresh_token):
+                raise DomainError("unauthorized", "유효한 로그인 토큰이 필요합니다.", 401)
+            await run_in_threadpool(self.store.logout_refresh, token_hash(refresh_token), now=self.clock())
+            return
+        if not isinstance(access_token, str) or not _valid_token(access_token, "wn_at_"):
             raise DomainError("unauthorized", "유효한 로그인 토큰이 필요합니다.", 401)
         await run_in_threadpool(self.store.logout, token_hash(access_token), now=self.clock())
 
@@ -171,6 +181,12 @@ class AuthService:
         if not _valid_token(access_token, "wn_at_"):
             raise DomainError("unauthorized", "유효한 로그인 토큰이 필요합니다.", 401)
         return await run_in_threadpool(self.store.get_birth_profile, token_hash(access_token), now=self.clock())
+
+    async def get_saved_saju(self, access_token: str):
+        profile = await self.get_birth(access_token)
+        if profile.birth is None:
+            raise DomainError("birth_profile_required", "생년월일과 태어난 시각을 먼저 등록해 주세요.", 403)
+        return await run_in_threadpool(calculate_saju, profile.birth, profile="dotong")
 
     async def put_birth(self, access_token: str, birth: Birth) -> MemberBirthProfile:
         await self.me(access_token)

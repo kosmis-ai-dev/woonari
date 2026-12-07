@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from app.auth_models import (
+    REFRESH_SECONDS,
     AuthUser,
     MemberBirthProfile,
     OAuthAttempt,
@@ -110,6 +111,8 @@ class AuthStore(Protocol):
     ) -> StoredLogin: ...
 
     def logout(self, access_hash: str, *, now: int) -> None: ...
+
+    def logout_refresh(self, refresh_hash: str, *, now: int) -> None: ...
 
     def get_birth_profile(self, access_hash: str, *, now: int) -> MemberBirthProfile: ...
 
@@ -283,6 +286,8 @@ class _Store:
         _hash(refresh_hash)
         if not now < access_expires_at <= refresh_expires_at:
             raise _unavailable()
+        refresh_expires_at = min(refresh_expires_at, now + REFRESH_SECONDS)
+        access_expires_at = min(access_expires_at, refresh_expires_at)
         # Serialize a provider key even before its first identity row exists.
         # SQLite BEGIN IMMEDIATE covers all writers. MySQL uses a short advisory
         # lock on a one-way digest, preventing first-login gap-lock races.
@@ -332,8 +337,8 @@ class _Store:
         with self._transaction() as cursor:
             cursor.execute(
                 "SELECT user_id FROM woonari_auth_sessions WHERE access_hash=%s "
-                "AND access_expires_at>%s AND refresh_expires_at>%s AND revoked_at IS NULL",
-                (access_hash, now, now)
+                "AND access_expires_at>%s AND refresh_expires_at>%s AND created_at>%s AND revoked_at IS NULL",
+                (access_hash, now, now, now - REFRESH_SECONDS)
             )
             row = cursor.one()
             if row is None:
@@ -364,7 +369,7 @@ class _Store:
         replay = False
         with self._transaction() as cursor:
             cursor.execute(
-                "SELECT id,user_id,refresh_expires_at,revoked_at FROM woonari_auth_sessions "
+                "SELECT id,user_id,refresh_expires_at,created_at,revoked_at FROM woonari_auth_sessions "
                 "WHERE refresh_hash=%s" + self._locked, (refresh_hash,)
             )
             row = cursor.one()
@@ -381,21 +386,23 @@ class _Store:
                     (now, now, used["session_id"])
                 )
                 replay = True
-            elif row["revoked_at"] is not None or row["refresh_expires_at"] <= now:
+            elif row["revoked_at"] is not None or min(row["refresh_expires_at"], row["created_at"] + REFRESH_SECONDS) <= now:
                 raise _unauthorized("refresh_token_invalid")
             else:
-                expiry = min(access_expires_at, row["refresh_expires_at"])
+                refresh_expiry = min(row["refresh_expires_at"], row["created_at"] + REFRESH_SECONDS)
+                expiry = min(access_expires_at, refresh_expiry)
                 if expiry <= now:
                     raise _unauthorized("refresh_token_invalid")
                 cursor.execute(
                     "INSERT INTO woonari_auth_used_refresh (token_hash,session_id,expires_at) VALUES (%s,%s,%s)",
-                    (refresh_hash, row["id"], row["refresh_expires_at"])
+                    (refresh_hash, row["id"], refresh_expiry)
                 )
                 cursor.execute(
-                    "UPDATE woonari_auth_sessions SET access_hash=%s,refresh_hash=%s,access_expires_at=%s,updated_at=%s WHERE id=%s",
-                    (access_hash, new_refresh_hash, expiry, now, row["id"])
+                    "UPDATE woonari_auth_sessions SET access_hash=%s,refresh_hash=%s,access_expires_at=%s,"
+                    "refresh_expires_at=%s,updated_at=%s WHERE id=%s",
+                    (access_hash, new_refresh_hash, expiry, refresh_expiry, now, row["id"])
                 )
-                result = StoredLogin(self._user(cursor, row["user_id"]), False, row["refresh_expires_at"])
+                result = StoredLogin(self._user(cursor, row["user_id"]), False, refresh_expiry)
         # Raising only after the transaction commits preserves replay revocation.
         if replay:
             raise _unauthorized("token_reused")
@@ -415,12 +422,38 @@ class _Store:
                 (now, now, row["id"])
             )
 
+    def logout_refresh(self, refresh_hash: str, *, now: int) -> None:
+        """A current or previously used refresh token can only revoke its family."""
+        _hash(refresh_hash)
+        with self._refresh_lock(refresh_hash):
+            with self._transaction() as cursor:
+                cursor.execute(
+                    "SELECT id FROM woonari_auth_sessions WHERE refresh_hash=%s" + self._locked,
+                    (refresh_hash,)
+                )
+                row = cursor.one()
+                if row is None:
+                    cursor.execute(
+                        "SELECT session_id FROM woonari_auth_used_refresh WHERE token_hash=%s AND expires_at>%s" + self._locked,
+                        (refresh_hash, now)
+                    )
+                    used = cursor.one()
+                    if used is None:
+                        raise _unauthorized()
+                    session_id = used["session_id"]
+                else:
+                    session_id = row["id"]
+                cursor.execute(
+                    "UPDATE woonari_auth_sessions SET revoked_at=%s,updated_at=%s WHERE id=%s AND revoked_at IS NULL",
+                    (now, now, session_id)
+                )
+
     def _birth_user(self, cursor: _Cursor, access_hash: str, now: int, *, lock: bool) -> str:
         cursor.execute(
             "SELECT user_id FROM woonari_auth_sessions WHERE access_hash=%s "
-            "AND access_expires_at>%s AND refresh_expires_at>%s AND revoked_at IS NULL"
+            "AND access_expires_at>%s AND refresh_expires_at>%s AND created_at>%s AND revoked_at IS NULL"
             + (self._locked if lock else ""),
-            (access_hash, now, now)
+            (access_hash, now, now, now - REFRESH_SECONDS)
         )
         session = cursor.one()
         if session is None:

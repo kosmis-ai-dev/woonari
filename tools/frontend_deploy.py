@@ -43,6 +43,7 @@ DOMAINS = ("woonari.com", "www.woonari.com")
 DIRECTORY = STATE / "deploy"
 STATE_FILE = DIRECTORY / "frontend.json"
 SERVICES = {"sts", "s3api", "acm", "cloudfront", "route53"}
+STATIC_DOCUMENTS = frozenset({"index.html", "my-saju.html"})
 
 
 class DeploymentError(RuntimeError):
@@ -295,7 +296,7 @@ def build_artifacts():
     subprocess.run([npm, "run", "build"], cwd=ROOT / "front", env=clean_env(), check=True)
     dist = ROOT / "front/dist"
     files = sorted((p for p in dist.rglob("*") if p.is_file()), key=lambda p: (p.name == "index.html", str(p)))
-    if dist.is_symlink() or not (dist / "index.html").is_file():
+    if dist.is_symlink() or not all((dist / name).is_file() for name in STATIC_DOCUMENTS):
         raise DeploymentError("프론트 빌드 결과가 올바르지 않습니다.")
     for path in dist.rglob("*"):
         if path.is_symlink():
@@ -304,7 +305,7 @@ def build_artifacts():
         relative = path.relative_to(dist)
         if any(part.startswith(".") for part in relative.parts):
             raise DeploymentError("숨김 파일·비공개 경로는 업로드하지 않습니다.")
-        if relative.as_posix() != "index.html" and (
+        if relative.as_posix() not in STATIC_DOCUMENTS and (
             relative.parts[0] != "assets" or path.suffix not in {".js", ".css", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".woff", ".woff2"}
         ):
             raise DeploymentError("프론트 빌드 외의 파일 업로드를 차단했습니다.")
@@ -318,7 +319,7 @@ def upload_artifacts(state):
         key = path.relative_to(dist).as_posix()
         data = path.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
-        cache = "no-cache,max-age=0,must-revalidate" if key == "index.html" else "public,max-age=31536000,immutable"
+        cache = "no-cache,max-age=0,must-revalidate" if key in STATIC_DOCUMENTS else "public,max-age=31536000,immutable"
         mime = mimetypes.guess_type(key)[0] or "application/octet-stream"
         aws("s3api", "put-object", "--bucket", state["bucket"], "--key", key,
             "--body", path, "--expected-bucket-owner", state["account_id"],

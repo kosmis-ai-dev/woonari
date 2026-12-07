@@ -143,6 +143,52 @@ a {
   text-underline-offset: 3px;
 }
 
+.auth-member-link {
+  font-size: 0.72rem;
+  line-height: 1.5;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.member-header-mascot { width: 42px; height: 42px; object-fit: contain; }
+.member-main { padding: 22px 20px 32px; }
+.member-title { margin: 0 0 12px; font-family: var(--font-display); font-size: 1.6rem; }
+.member-status { line-height: 1.75; font-size: 0.92rem; }
+.member-guest .btn { margin-top: 18px; width: 100%; }
+.member-editor,
+.member-manse-card { margin-top: 24px; padding: 18px; border: 1px solid #ead2d7; border-radius: 22px; background: #fffaf9; }
+.member-editor h2,
+.member-manse-card h2 { margin: 0 0 12px; font-size: 1.12rem; }
+.member-required { padding: 12px; border-radius: 12px; background: #ffecef; font-size: 0.88rem; line-height: 1.7; }
+.member-birth-form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.member-birth-form legend { font-size: 0.88rem; margin-bottom: 14px; line-height: 1.6; }
+.member-date-fields { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; }
+.member-other-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; margin: 14px 0; }
+.member-birth-form label { display: grid; gap: 7px; min-width: 0; font-size: 0.83rem; }
+.member-birth-form input,
+.member-birth-form select {
+  width: 100%; min-width: 0; min-height: 46px; padding: 10px;
+  border: 1px solid #cfb5bb; border-radius: 12px; background: #fff;
+  color: var(--rose-ink); font: inherit; font-size: 16px;
+}
+.member-birth-form :is(input, select):focus-visible { outline: 3px solid #b78650; outline-offset: 2px; }
+.member-birth-form .field-hint { margin: 14px 0; }
+.member-save,
+.member-reload { width: 100%; margin: 8px 0 14px; }
+.member-save:disabled,
+.member-reload:disabled { opacity: 0.55; cursor: progress; }
+.member-home-link { display: inline-block; padding: 14px 0; text-decoration: underline; text-underline-offset: 4px; font-size: 0.88rem; }
+.member-converted-date { font-size: 0.82rem; line-height: 1.7; overflow-wrap: anywhere; }
+.member-pillars { margin: 20px 0; }
+.member-pillars dt { font-size: 0.7rem; }
+.member-pillars dd { font-size: 1.15rem; }
+.member-small-title { font-size: 0.88rem; margin: 20px 0 10px; }
+.member-element-counts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin: 0; text-align: center; }
+.member-element-counts div { padding: 10px 2px; background: #f7eeea; border-radius: 10px; }
+.member-element-counts dt { font-size: 0.75rem; }
+.member-element-counts dd { margin: 7px 0 0; font-weight: 600; }
+
 .auth-feedback {
   margin: 12px 20px 0;
   padding: 12px 14px;

@@ -13,9 +13,12 @@
     "T-051",
     "T-052",
     "T-053",
-    "T-054"
+    "T-054",
+    "T-057",
+    "T-058",
+    "T-059"
   ],
-  "spec": "## 실행·배포\nPython3.13 x86_64 Lambda/Mangum ZIP, 메모리1024MiB·timeout110초·임시저장512MiB. app.lambda_handler.handler가 전용 계정·함수·실행리전을 검증한 뒤 임시 역할 인증으로 DynamoDB에 연결한다. 환경설정·키는 ZIP에서 제외하고 비공개 Lambda 환경변수로 공급한다. 비공개 암호화·버전관리 S3에 SHA256 객체 키로 패키지를 보관한다.\n## 네트워크·도메인\n기존 Sydney private subnet 두 AZ에서 실행한다. 전용 Lambda 그룹→기존 MySQL3306, 전용 endpoint 그룹443, Bedrock control/runtime interface endpoint와 DynamoDB gateway를 사용한다. 기존 DB 규칙을 보존한다. AWS_IAM Function URL은 정확한 CloudFront 배포 ARN의 InvokeFunctionUrl·InvokeFunction 두 권한만 허용한다. api.woonari.com·ACM us-east-1·별도 CloudFront OAC·캐시 비활성·전체 HTTP 메서드·origin120초를 사용한다.\n## 응답·한도\n기존67종 카탈로그와 운세·사주 계산 계약을 유지한다. 클라우드는 키 미설정 로그인 실행/회원 경로를 비활성화하고 브라우저 준비 상태2경로를 추가한다. 로컬 기본 인증 경로는 유지한다. 로컬과 클라우드는 같은 DynamoDB 원장으로 한국시간 최대100회 시도를 공유하고 기존 SQLite·마커·사용량을 보존해 최소 기존수 이상으로 이관한다. 실패 시 SQLite 대체·모델 자동 재호출·사용량 환급을 하지 않는다.\n## 프론트·보안\nwoonari.com/www HTTPS와 localhost/127.0.0.1:5178만 CORS 허용한다. POST/PUT JSON 본문 SHA256을 프론트와 Swagger에서 생성한다. API·배포 도구는 전용 CLI만 사용하며 실행 역할은 전용 DDB Get/Update·자기 로그·서비스 ENI 관리로 제한하고 함수 코드의 ENI 관리를 명시 차단한다. 로그 보존14일.\n\n## 검증\n공개 API24개 검사 통과: 17종 계산200·CORS·공유원장·익명 원본URL403. /docs200과 SHA256 interceptor, OpenAPI81경로 확인. Lambda와 브라우저에서 각각2027년 AI본문1회 생성 성공. 권한 DNS를 이용하는 점검용 요청은 원래 호스트/SNI/TLS 검증을 유지하며 시스템 DNS를 변경하지 않는다.\n\n## CR-030 한글 표시\n사용자에게 보이는 서비스명·제목·버튼·오류·Swagger·응답 안내·AI 지침·현재 문서는 운세로 통일한다. 카탈로그는 원본 한글 이름을 런타임 표시로 복원하며 동결 자료는 수정하지 않는다. /v1/un/... 등 호출 주소·ID·필드·계산 규칙과 localhost9090/운영HTTPS 분리는 유지한다.\n\n## CR-031 쉬운 풀이와 위로\n모델 입력에는 기존 판정 근거와 말투 정책만 전달한다. 입력 성별에 따른 이번 추가 동작은 말투 선택이며 계산·능력·역할·미래 판정을 추가하지 않는다. 내부 reader_gender는 직렬화에서 제외한다. 남성은 작은 실행을 권하는 존댓말, 여성은 부드러운 해요체, 성별 없는 서비스는 중립을 사용한다.\n본문은 전문용어/한자 대신 직접 이해할 생활 상황·선택지를 설명한다. 사주 이론·에너지의 추상 설명을 피하며 전문가 어휘와 한자는 출력 전에 검증한다. 일상 표현을 잘못 차단하지 않도록 어휘 경계를 구분하고 실패 시502 ai_jargon_detected, 추가 모델 재호출은 하지 않는다. 기존 target/evidence 검증과 연간 무점수 정책을 유지한다.\n정상 AI 결과의 interpretation.encouragement는 message/alternative 두 필수 문구를 갖고 content에도 모두 포함한다. 화면은 안전한 텍스트로 위로 카드와 작은 대안을 표시한다. 계산전용·오류 응답에 위로를 만들어 성공처럼 보여주지 않는다. 선택 가능한 원본 계산 상세·localhost9090/운영HTTPS 분리·일일100회 공유를 유지한다.\n\n## CR-032 브라우저 로그인 준비\n헤더 로그인 버튼에서 카카오·구글·네이버를 선택하고 설정되지 않은 제공자는 준비 중으로 표시한다. GET /v1/auth/browser/providers는 이름·configured·login_path, GET /session은 허용된 Origin에 authenticated/user/csrf_token을 반환한다. 인증 비활성 운영에도 이 두 상태 경로만 등록하며 익명 결과를 반환한다.\n인증 활성 환경의 GET /browser/{provider}/login?frontend_origin=는 고정된 woonari.com/www/localhost5178/127.0.0.1:5178만 받는다. 기존 /v1/auth/{provider}/callback을 재사용하며 일회성 state와 cookie_hash에 묶인 브라우저 모드·호스트를 검증한 뒤 API 전용 HttpOnly 세션 쿠키와303 고정 프론트 복귀를 사용한다. HTTPS는 __Host- 쿠키·Secure·Path=/·SameSite=Lax이며 로컬은 해당 loopback호스트9090을 유지한다. 코드·access/refresh 토큰은 복귀URL·브라우저 저장소·프론트응답에 넣지 않는다. 기존 API방식 콜백/Bearer·회원 사주 계약은 유지한다.\n브라우저 세션은 access유효기간 최대15분이고 자동 갱신 없이 만료 후 재로그인한다. POST /browser/logout은 정확한 Origin과 세션 쿠키에 묶인 HMAC CSRF 헤더를 확인한 뒤 현재 세션만 폐기하고 쿠키를 삭제한다. 세션 JSON의 닉네임은 안전한 텍스트로만 표시하며 URL의 login=success만으로 로그인 성공을 표시하지 않는다. 정확한 네 origin만 credentials CORS/PUT/PATCH/X-Woonari-CSRF를 허용한다. 로그아웃 JSON의 실제 UTF-8본문 SHA256을 서명 헤더로 전송한다. 비로그인 운세 요청은 기존 credentials=omit/한도/계산 계약을 유지한다.\n사용자 지시에 따라 제공자 키 설정과 실제 운영 활성화는 나중에 진행한다. 운영 auth=false와 기존 private네트워크를 유지하고 NAT/외부 경로·키를 이번 작업에서 만들지 않는다. 외부 토큰/사용자정보/JWKS 통신 경로와 배포기 auth설정/실행가드 활성화는 후속 검토 대상이다. 실제 OAuth계정 로그인은 미검증이며 모의 제공자로 브라우저 보안·콜백을 검증한다.\n\n## CR-032 검증·배포\n로컬99경로·운영83경로이며 운영의 인증 경로는 browser/providers와 browser/session 두 개다. 신규 브라우저41개·기존인증258개·프론트35개·게시135개/최종40개 및 Ruff/컴파일/빌드를 통과했다. 전체1912개 중1910개 통과 후 테스트 전용 Set-Cookie 파서2건을 보완해 신규41개와 실패2개를 재검증했다. 로컬 양호스트·공개API 쿠키/CORS/Origin·실제 선택창·320px·닫기 포커스를 확인했다. 기존 Lambda ZIP과 S3 정적파일만 재배포하며 실제 OAuth/AI모델호출0·회원테스트행0·새 네트워크0이다. 검토한 프론트 게시 파일은 새 auth-api/auth-ui 두 모듈을 더한24개이며 키/환경설정/원장은 제외한다.\n",
+  "spec": "## 실행·배포\nPython3.13 x86_64 Lambda/Mangum ZIP, 메모리1024MiB·timeout110초·임시저장512MiB. app.lambda_handler.handler가 전용 계정·함수·실행리전을 검증한 뒤 임시 역할 인증으로 DynamoDB에 연결한다. 환경설정·키는 ZIP에서 제외하고 비공개 Lambda 환경변수로 공급한다. 비공개 암호화·버전관리 S3에 SHA256 객체 키로 패키지를 보관한다.\n## 네트워크·도메인\n기존 Sydney private subnet 두 AZ에서 실행한다. 전용 Lambda 그룹→기존 MySQL3306, 전용 endpoint 그룹443, Bedrock control/runtime interface endpoint와 DynamoDB gateway를 사용한다. 기존 DB 규칙을 보존한다. AWS_IAM Function URL은 정확한 CloudFront 배포 ARN의 InvokeFunctionUrl·InvokeFunction 두 권한만 허용한다. api.woonari.com·ACM us-east-1·별도 CloudFront OAC·캐시 비활성·전체 HTTP 메서드·origin120초를 사용한다.\n## 응답·한도\n기존67종 카탈로그와 운세·사주 계산 계약을 유지한다. 클라우드는 키 미설정 로그인 실행/회원 경로를 비활성화하고 브라우저 준비 상태2경로를 추가한다. 로컬 기본 인증 경로는 유지한다. 로컬과 클라우드는 같은 DynamoDB 원장으로 한국시간 최대100회 시도를 공유하고 기존 SQLite·마커·사용량을 보존해 최소 기존수 이상으로 이관한다. 실패 시 SQLite 대체·모델 자동 재호출·사용량 환급을 하지 않는다.\n## 프론트·보안\nwoonari.com/www HTTPS와 localhost/127.0.0.1:5178만 CORS 허용한다. POST/PUT JSON 본문 SHA256을 프론트와 Swagger에서 생성한다. API·배포 도구는 전용 CLI만 사용하며 실행 역할은 전용 DDB Get/Update·자기 로그·서비스 ENI 관리로 제한하고 함수 코드의 ENI 관리를 명시 차단한다. 로그 보존14일.\n\n## 검증\n공개 API24개 검사 통과: 17종 계산200·CORS·공유원장·익명 원본URL403. /docs200과 SHA256 interceptor, OpenAPI81경로 확인. Lambda와 브라우저에서 각각2027년 AI본문1회 생성 성공. 권한 DNS를 이용하는 점검용 요청은 원래 호스트/SNI/TLS 검증을 유지하며 시스템 DNS를 변경하지 않는다.\n\n## CR-030 한글 표시\n사용자에게 보이는 서비스명·제목·버튼·오류·Swagger·응답 안내·AI 지침·현재 문서는 운세로 통일한다. 카탈로그는 원본 한글 이름을 런타임 표시로 복원하며 동결 자료는 수정하지 않는다. /v1/un/... 등 호출 주소·ID·필드·계산 규칙과 localhost9090/운영HTTPS 분리는 유지한다.\n\n## CR-031 쉬운 풀이와 위로\n모델 입력에는 기존 판정 근거와 말투 정책만 전달한다. 입력 성별에 따른 이번 추가 동작은 말투 선택이며 계산·능력·역할·미래 판정을 추가하지 않는다. 내부 reader_gender는 직렬화에서 제외한다. 남성은 작은 실행을 권하는 존댓말, 여성은 부드러운 해요체, 성별 없는 서비스는 중립을 사용한다.\n본문은 전문용어/한자 대신 직접 이해할 생활 상황·선택지를 설명한다. 사주 이론·에너지의 추상 설명을 피하며 전문가 어휘와 한자는 출력 전에 검증한다. 일상 표현을 잘못 차단하지 않도록 어휘 경계를 구분하고 실패 시502 ai_jargon_detected, 추가 모델 재호출은 하지 않는다. 기존 target/evidence 검증과 연간 무점수 정책을 유지한다.\n정상 AI 결과의 interpretation.encouragement는 message/alternative 두 필수 문구를 갖고 content에도 모두 포함한다. 화면은 안전한 텍스트로 위로 카드와 작은 대안을 표시한다. 계산전용·오류 응답에 위로를 만들어 성공처럼 보여주지 않는다. 선택 가능한 원본 계산 상세·localhost9090/운영HTTPS 분리·일일100회 공유를 유지한다.\n\n## CR-032 브라우저 로그인 준비\n헤더 로그인 버튼에서 카카오·구글·네이버를 선택하고 설정되지 않은 제공자는 준비 중으로 표시한다. GET /v1/auth/browser/providers는 이름·configured·login_path, GET /session은 허용된 Origin에 authenticated/user/csrf_token을 반환한다. 인증 비활성 운영에도 이 두 상태 경로만 등록하며 익명 결과를 반환한다.\n인증 활성 환경의 GET /browser/{provider}/login?frontend_origin=는 고정된 woonari.com/www/localhost5178/127.0.0.1:5178만 받는다. 기존 /v1/auth/{provider}/callback을 재사용하며 일회성 state와 cookie_hash에 묶인 브라우저 모드·호스트를 검증한 뒤 API 전용 HttpOnly 세션 쿠키와303 고정 프론트 복귀를 사용한다. HTTPS는 __Host- 쿠키·Secure·Path=/·SameSite=Lax이며 로컬은 해당 loopback호스트9090을 유지한다. 코드·access/refresh 토큰은 복귀URL·브라우저 저장소·프론트응답에 넣지 않는다. 기존 API방식 콜백/Bearer·회원 사주 계약은 유지한다.\n브라우저 액세스는 최대30분이며 최초 로그인부터48시간 안에서 안전하게 회전 갱신한다. POST /browser/logout은 정확한 Origin과 세션 쿠키에 묶인 HMAC CSRF 헤더를 확인한 뒤 현재 세션만 폐기하고 쿠키를 삭제한다. 세션 JSON의 닉네임은 안전한 텍스트로만 표시하며 URL의 login=success만으로 로그인 성공을 표시하지 않는다. 정확한 네 origin만 credentials CORS/PUT/PATCH/X-Woonari-CSRF를 허용한다. 로그아웃 JSON의 실제 UTF-8본문 SHA256을 서명 헤더로 전송한다. 비로그인 운세 요청은 기존 credentials=omit/한도/계산 계약을 유지한다.\n사용자 지시에 따라 제공자 키 설정과 실제 운영 활성화는 나중에 진행한다. 운영 auth=false와 기존 private네트워크를 유지하고 NAT/외부 경로·키를 이번 작업에서 만들지 않는다. 외부 토큰/사용자정보/JWKS 통신 경로와 배포기 auth설정/실행가드 활성화는 후속 검토 대상이다. 실제 OAuth계정 로그인은 미검증이며 모의 제공자로 브라우저 보안·콜백을 검증한다.\n\n## CR-032 검증·배포\n로컬99경로·운영83경로이며 운영의 인증 경로는 browser/providers와 browser/session 두 개다. 신규 브라우저41개·기존인증258개·프론트35개·게시135개/최종40개 및 Ruff/컴파일/빌드를 통과했다. 전체1912개 중1910개 통과 후 테스트 전용 Set-Cookie 파서2건을 보완해 신규41개와 실패2개를 재검증했다. 로컬 양호스트·공개API 쿠키/CORS/Origin·실제 선택창·320px·닫기 포커스를 확인했다. 기존 Lambda ZIP과 S3 정적파일만 재배포하며 실제 OAuth/AI모델호출0·회원테스트행0·새 네트워크0이다. 검토한 프론트 게시 파일은 회원 페이지/폼 모듈을 포함한27개이며 키/환경설정/원장은 제외한다.\n\n## CR-035 현재 회원 세션·내 사주\n액세스는1800초(30분), 리프레시는 최초 로그인부터172800초(48시간)의 절대기한이다. 갱신은 토큰을 일회 회전하며 기한을 늘리지 않는다. 기존 장기 세션도 created_at+48시간 상한을 authenticate/회원조회/회전에서 적용하고 새DDL/설정키는 추가하지 않는다. DB에는 자체 토큰 해시만 저장한다. 브라우저는 두 HttpOnly host-only 쿠키를 사용하고 HTTPS는 __Host-/Secure/Path=/SameSite=Lax이다.\nGET /v1/auth/browser/session은 authenticated/user/csrf_token/refresh_available/requires_birth_registration을 반환한다. 인증 상태의 CSRF는 액세스 토큰에 묶고, 만료된 액세스의 익명 갱신 확인값은 리프레시에만 묶는다. POST /browser/refresh는 고정Origin과 해당 RT확인값·DB 유효성/회전/재사용검증을 통과해야만 인증한다. 로그아웃은 확인값으로 검증한 AT 또는 RT의 세션만 폐기하고 두 쿠키를 삭제한다. 회원 조회 오류가 회전 뒤 발생해도 새 쿠키를 보존한다.\nGET/PUT/PATCH /v1/auth/browser/me/birth는 본인 쿠키로 기존 사주 저장소를 사용한다. 변경은 같은 액세스 소유자와 AT기반 CSRF를 확인한다. GET /browser/me/saju는 저장한 본인의 Birth만 기존 calculate_saju/public Saju projection으로 계산하며, 미등록은403 birth_profile_required다. 회원ID·별도사주·AI/점수/추가판정은 받거나 생성하지 않는다. 기존Bearer API 요청형식·음력원입력/윤달/미래생일 검증과6인증표를 보존한다.\n로그인 성공은 고정 프론트 /my-saju.html?login=success로 돌아온다. 메인에서 미등록회원은 이 별도 페이지의 빈 필수 등록 폼으로 이동하고, 저장한 회원은 원입력 수정과 네 기둥/양음력변환/오행의 실제 계산값을 본다. 로그아웃·회원변경·늦은응답은 이전 생일/만세력을 지운다. 개인정보·토큰은 주소/기기저장소/로그에 남기지 않고 소유자 확인 ID만 페이지 메모리에서 사용한다. 비회원17종 운세는 기존 credentials=omit/요청/AI한도를 유지한다.\n자동갱신·저장·로그아웃은 같은 Web Lock에서 직렬화하고 내부에서 세션을 다시 읽는다. www는 인증 초기화 전에 고정 apex동일페이지로 이동한다. Web Locks 미지원은 자동 갱신 없이 재로그인한다. 사주 저장은 현재 회원과 폼의 회원을 비교하며401/403/timeout에 자동 재전송하지 않는다.\nVite는 index.html/my-saju.html 두 HTML을 빌드한다. 정적 배포는 이 두 문서만 명시 허용하고 no-cache, 해시 자산은immutable이다. 두HTML이 없으면 배포를 차단하고 자산→회원HTML→index 순서로 올린다. Git허용 프론트는27개이며 .env/키/회원데이터/원장은 제외한다. 로컬102경로·운영83경로로, 운영 auth=false와 공개 준비2경로·기존네트워크는 유지한다.\n\n## CR-035 검증·실행 상태\n전체 API1954개, 인증264개, 별도회원/람다86개, Node50개, 게시/정적140개와 Ruff/컴파일/두HTML빌드 통과. 실제 Naver 로그인과30분/48시간 DB기간, 미등록 강제이동/등록폼/로그아웃정리/320px/빈입력거부를 확인했다. 저장/수정/만세력은 격리된 테스트 데이터로 검증하며 실회원에 임의 생일을 저장하지 않았다. 기존 Lambda와 프론트8개정적파일을 배포하고 두도메인 SHA/MIME를 확인했다. 운영 인증은 false이며 로컬102·운영83경로, 새 네트워크/AI모델호출/DDL0과 기존 사용량 원장을 유지한다.\n",
   "status": "done",
   "code": [
     "tools/api_deploy.py",
@@ -30,13 +33,17 @@
     "tools/api_verify.py",
     "python_api/requirements-lambda.lock",
     "python_api/app/auth_browser.py",
-    "docs/browser-login.md"
+    "docs/browser-login.md",
+    "python_api/app/auth_models.py",
+    "python_api/app/auth_store.py",
+    "docs/member-saju.md"
   ],
   "changes": [
     "CR-028",
     "CR-030",
     "CR-031",
-    "CR-032"
+    "CR-032",
+    "CR-035"
   ],
   "createdAt": "2026-12-05",
   "updatedAt": "2026-12-07",
@@ -100,6 +107,24 @@
       "by": "ai",
       "change": "CR-032",
       "text": "T-053 완료: 브라우저 쿠키 로그인/확정 세션/Origin·CSRF 로그아웃·3사 준비 UI와 warm HTTP 수명 보완. 전체1912개 중1910통과 후 테스트 쿠키헤더 파서2건을 수정하고 신규41개·실패2개 재검증 통과; 기존인증258·게시135/최종40·Node35·Ruff/컴파일/빌드 통과. localhost/1279090(99경로)·공개API(83경로)의 준비 상태/CORS/Origin/쿠키삭제·운세목록, 모바일320px/Escape포커스/실제운영선택창을 확인. 기존Lambda·정적파일만 배포했고 DB/인프라·키·실제OAuth·AI호출은 변경/수행하지 않았다."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-035",
+      "text": "접수·착수: 액세스30분/갱신48시간 절대기한·쿠키 갱신, 로그인 회원 필수 사주 등록과 별도 내 만세력 페이지를 구현한다. 실제 네이버 로그인은 CR-034에서 검증했다."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-035",
+      "text": "구현 검증 완료: API전체1954·인증264·회원/람다86·프론트50·정적게시140·Ruff/컴파일/두HTML빌드 통과. 실제 네이버 재로그인·DB의1800/172800초·로그아웃/회원미등록필수화면/메인자동이동·320px폭/빈입력거부를 확인했다. 임의 생년월일 실계정 저장 없이 모의 등록/수정/만세력을 검증했다. 배포/게시 통합 확인 진행."
+    },
+    {
+      "date": "2026-12-07",
+      "by": "ai",
+      "change": "CR-035",
+      "text": "완료: 전체API1954/인증264/프론트50/정적게시140·Ruff·컴파일·두HTML빌드 통과. 실제 Naver 재로그인·DB30분/48시간·필수등록/메인자동이동·로그아웃화면정리·320px·빈입력거부 확인. 기존Lambda와 정적8파일(회원HTML포함) 배포·두도메인SHA/MIME 확인, 로컬102/운영83·보호경로/비회원운세 정상. 운영auth=false·기존네트워크/키/AI원장 유지, 실제회원에 임의사주 저장/AI호출/새DDL0. 코드·문서·명세를 main에 함께 게시한다."
     }
   ]
 }

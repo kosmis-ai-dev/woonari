@@ -4,7 +4,7 @@ CR-032 · T-053. 프론트의 카카오·구글·네이버 버튼에서 로그�
 
 ## 현재 운영 상태
 
-2026-12-07 CR-033 확인 기준으로 운영 Lambda는 `WOONARI_AUTH_ENABLED=false`입니다. 로컬 `python_api/.env`의 네이버 Client ID·Client secret 두 항목은 등록되어 공식 재시작 후 적용됐으며, 카카오·구글은 미설정입니다. 로컬 네이버 버튼 활성화와 로그인 시작302·호스트별 콜백·PKCE/state/nonce·상태 쿠키를 확인했습니다. 실제 제공자 인증·회원 생성·로그인 성공은 아직 검증하지 않았습니다. 운영은 키 복사만으로 활성화되지 않으며 현재 세 제공자 필수 검증·Lambda 실행 가드·배포 설정과 외부 HTTPS 경로를 후속 검토해야 합니다.
+2026-12-07 CR-033 확인 기준으로 운영 Lambda는 `WOONARI_AUTH_ENABLED=false`입니다. 로컬 `python_api/.env`의 네이버 Client ID·Client secret 두 항목은 등록되어 공식 재시작 후 적용됐으며, 카카오·구글은 미설정입니다. 로컬 네이버 버튼 활성화와 로그인 시작302·호스트별 콜백·PKCE/state/nonce·상태 쿠키를 확인했습니다. CR-034에서 로컬 네이버 실제 인증·회원 로그인·새로고침 유지를 확인했습니다. 카카오·구글의 실제 제공자 인증은 아직 검증하지 않았습니다. 운영은 키 복사만으로 활성화되지 않으며 현재 세 제공자 필수 검증·Lambda 실행 가드·배포 설정과 외부 HTTPS 경로를 후속 검토해야 합니다.
 
 전용 AWS CLI를 통한 읽기 전용 조회에서 확인한 네트워크는 다음과 같습니다. 조회 중 리소스를 변경하지 않았습니다.
 
@@ -31,11 +31,11 @@ CR-032 · T-053. 프론트의 카카오·구글·네이버 버튼에서 로그�
 | `GET /v1/auth/{provider}/callback` | 일회성 로그인 상태를 검증하고 쿠키 발급 후 선택한 프론트로 이동 |
 | `POST /v1/auth/browser/logout` | 허용 Origin·CSRF를 확인한 뒤 세션 폐기와 쿠키 삭제 |
 
-`provider`는 `kakao`, `google`, `naver`입니다. 프론트 복귀 주소는 허용한 주소의 `/?login=success`, `/?login=cancelled`, `/?login=error` 중 하나이며 임의의 외부 주소로 보내지 않습니다. 잘못되거나 만료된 로그인 상태를 정상 로그인으로 처리하지 않습니다.
+`provider`는 `kakao`, `google`, `naver`입니다. 프론트 복귀 주소는 허용한 주소의 `/my-saju.html?login=success`, `/?login=cancelled`, `/?login=error` 중 하나이며 임의의 외부 주소로 보내지 않습니다. 잘못되거나 만료된 로그인 상태를 정상 로그인으로 처리하지 않습니다.
 
 운영 로그인 쿠키는 `__Host-` 접두사, `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`를 사용하며 Domain을 지정하지 않습니다. 브라우저 스크립트에 access/refresh 토큰을 반환하거나 URL·localStorage에 저장하지 않습니다. 프론트는 `credentials: include`로 세션을 확인하고, 로그아웃에는 서버가 발급한 CSRF 값을 `X-Woonari-CSRF` 헤더로 함께 전송합니다.
 
-세션은 15분이며 만료되면 다시 로그인합니다. 이번 브라우저 흐름에는 자동 갱신과 회원 생년월일 입력 화면을 포함하지 않습니다. 기존 Bearer 방식 회원 API의 규격은 유지합니다.
+액세스 토큰은30분, 리프레시 토큰은 최초 로그인부터48시간 동안 유효합니다. 만료된 액세스는48시간 안에서 회전 갱신하며, 최초48시간 기한은 늘리지 않습니다. 회원 사주 등록과 본인 만세력은 별도 `/my-saju.html`에서 제공합니다. 기존 Bearer 방식 회원 API의 요청 규격은 유지합니다.
 
 ## 키와 콜백 등록
 
@@ -91,7 +91,7 @@ NAT Gateway는 시간·처리량, 공개 IPv4는 시간, 통신은 해당 데이
 3. 승인한 경로만 구성하고 DNS·TLS·토큰·서명키 조회 경로를 확인합니다. DB·Bedrock·DynamoDB 기존 연결도 다시 확인합니다.
 4. Lambda 환경변수와 실행 가드를 로그인 활성화 설정에 맞추고, 인증 스키마를 읽기 전용으로 검증한 뒤 API를 배포합니다.
 5. CORS는 고정 프론트 Origin과 credentials를 허용합니다. 필요한 CSRF 헤더와 회원 API의 PUT/PATCH를 포함한 메서드 범위를 코드와 일치시킵니다.
-6. 실제 브라우저에서 제공자별 성공·취소·잘못된 상태·15분 만료·로그아웃을 확인합니다. 쿠키·토큰을 로그나 화면에 노출하지 않습니다.
+6. 실제 브라우저에서 제공자별 성공·취소·잘못된 상태·30분 액세스 만료·48시간 갱신 기한·로그아웃을 확인합니다. 쿠키·토큰을 로그나 화면에 노출하지 않습니다.
 
 2026-12-07 실제 API CloudFront 조회에서도 `Managed-CachingDisabled`의 최소·기본·최대 TTL이 모두 0이며, `Managed-AllViewerExceptHostHeader`가 쿠키·쿼리 전체와 Host 외 헤더를 전달하는 것을 확인했습니다. Origin과 CSRF 헤더를 전달하고 7개 HTTP 메서드를 허용합니다. Function URL은 `AWS_IAM`이며 별도 CORS 설정이 없으므로 CORS는 애플리케이션에서 관리합니다. 인증 응답은 `no-store`로 제공합니다. [AWS 관리 원본 요청 정책](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-origin-request-policies.html)
 
@@ -109,4 +109,19 @@ CloudFront OAC의 `always` 서명은 Authorization 헤더를 AWS 서명으로 �
 
 2026-12-07 동일한 앱 설정으로 localhost 콜백은 네이버 서비스 오류 화면, 127.0.0.1 콜백은 해당 앱의 개인정보 동의 화면까지 진입하는 차이를 실제 브라우저에서 확인했습니다. 제공자 콘솔을 임의로 수정하지 않고, 활성 로컬 네이버의 로그인 호스트를 기존 Python 설정에 맞추도록 수정했습니다.
 
-이동 대상은 미리 정한 두 loopback API/프론트 조합뿐이며 Origin·Host·환경 검증 이후, OAuth 상태/쿠키 생성 이전에 이동합니다. 설정이 없는 네이버는 기존503, 운영 HTTPS·카카오/구글·기존 API 방식은 유지합니다. 네이버 `/oauth2/`·PKCE·ID 토큰 검증은 변경하지 않습니다. 실제 계정의 동의와 콜백·회원 세션 완료 검증은 사용자 동의 후 진행합니다.
+이동 대상은 미리 정한 두 loopback API/프론트 조합뿐이며 Origin·Host·환경 검증 이후, OAuth 상태/쿠키 생성 이전에 이동합니다. 설정이 없는 네이버는 기존503, 운영 HTTPS·카카오/구글·기존 API 방식은 유지합니다. 네이버 `/oauth2/`·PKCE·ID 토큰 검증은 변경하지 않습니다. 사용자 동의 후 CR-034에서 실제 콜백·회원 로그인·새로고침 유지를 확인했습니다.
+
+## CR-035 브라우저 회원 API
+
+| 메서드·경로 | 동작 |
+|---|---|
+| `GET /v1/auth/browser/session` | 인증 여부·회원·CSRF·refresh_available·requires_birth_registration |
+| `POST /v1/auth/browser/refresh` | 리프레시 쿠키를 일회 회전하고 새 쿠키·세션 반환 |
+| `GET /v1/auth/browser/me/birth` | 본인 사주 원입력 조회 |
+| `PUT /v1/auth/browser/me/birth` | 본인 사주 최초 등록·전체 수정 |
+| `PATCH /v1/auth/browser/me/birth` | 본인 사주 일부 수정 |
+| `GET /v1/auth/browser/me/saju` | 저장된 본인 사주로 계산한 만세력 |
+
+인증된 세션의 CSRF는 액세스 쿠키에 묶습니다. 사주 변경은 같은 액세스 쿠키로 회원을 식별합니다. 액세스가 만료된 익명 세션은 형식이 맞는 리프레시 쿠키가 있을 때만 갱신용 확인값을 제공하며, 이 상태를 로그인 성공으로 표시하지 않습니다. 실제 갱신은 저장소의 유효기간·폐기·회전 검증을 통과해야 합니다. 로그아웃은 검증한 확인값의 토큰에 해당하는 세션만 폐기하고 두 쿠키를 지웁니다.
+
+자동 갱신과 저장/로그아웃은 같은 Web Lock에서 직렬화합니다. 잠금 안에서 세션을 다시 읽어 다른 탭이 먼저 갱신했다면 재사용하지 않습니다. www는 인증 초기화 전에 같은 페이지의 woonari.com으로 고정 이동해 두 별칭의 갱신 잠금을 합칩니다. Web Locks가 없는 브라우저는 자동 갱신하지 않고 다시 로그인합니다. 사주 저장은 현재 회원과 폼의 회원이 같은지 확인하며401·403·timeout에 자동 재전송하지 않습니다.

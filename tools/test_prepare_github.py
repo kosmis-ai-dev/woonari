@@ -110,6 +110,8 @@ def test_runtime_logic_is_never_silently_changed_by_credential_sanitization():
     "front/public/js/fortune-api.js", "front/public/js/fortune-form.js",
     "front/public/js/fortune-result.js",
     "front/public/js/auth-api.js", "front/public/js/auth-ui.js",
+    "front/public/my-saju.html", "front/public/js/my-saju.js",
+    "front/public/js/member-form.js",
 ])
 def test_reviewed_frontend_is_included(relative):
     assert exclusion(ROOT / relative) is None

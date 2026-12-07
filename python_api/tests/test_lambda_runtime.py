@@ -246,7 +246,8 @@ def test_explicit_auth_off_exposes_only_browser_availability_and_anonymous_sessi
         assert len(providers) == 3 and all(not item["configured"] for item in providers)
         session = client.get("/v1/auth/browser/session", headers={"Origin": "https://woonari.com"})
         assert session.status_code == 200
-        assert session.json() == {"authenticated": False, "user": None, "csrf_token": None}
+        assert session.json() == {"authenticated": False, "user": None, "csrf_token": None,
+                                 "refresh_available": False, "requires_birth_registration": False}
         assert client.get("/v1/fortunes").status_code == 200
         assert client.get("/health").status_code == 200
 

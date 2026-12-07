@@ -16,7 +16,7 @@ function button(document, className, text) {
 
 export function createAuthUI({ container, noticeElement, document = globalThis.document,
   location = globalThis.location, history = globalThis.history, client = createAuthClient(),
-  navigate = (url) => location.assign(url) } = {}) {
+  navigate = (url) => location.assign(url), onSessionChange = () => {} } = {}) {
   const controls = node(document, "div", "auth-controls");
   const login = button(document, "auth-login-button", "로그인");
   login.setAttribute("aria-haspopup", "dialog");
@@ -24,8 +24,10 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
   const account = node(document, "div", "auth-account");
   account.hidden = true;
   const nickname = node(document, "span", "auth-user-name");
+  const memberLink = node(document, "a", "auth-member-link", "내 사주·만세력");
+  memberLink.setAttribute("href", "/my-saju.html");
   const logout = button(document, "auth-logout-button", "로그아웃");
-  account.append(nickname, logout);
+  account.append(nickname, memberLink, logout);
   controls.append(login, account);
   container.append(controls);
   const notice = noticeElement || node(document, "p", "auth-feedback");
@@ -92,12 +94,13 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
     errorBox.hidden = false;
   }
 
-  function applySession(value) {
+  function applySession(value, notify = true) {
     state = value;
     login.hidden = state.authenticated;
     account.hidden = !state.authenticated;
     nickname.textContent = state.authenticated ? `${state.user.nickname}님` : "";
     if (state.authenticated && dialog.open) dialog.close();
+    if (notify) onSessionChange(state);
   }
 
   async function refreshSession() {
@@ -216,7 +219,7 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
       announce("로그아웃했어요.");
     } catch (error) {
       if (destroyed) return;
-      if (error.code === "auth_expired") applySession({ authenticated: false, user: null, csrf_token: null });
+      if (error.code === "auth_expired" || error.status === 401) applySession({ authenticated: false, user: null, csrf_token: null });
       announce(error instanceof AuthApiError ? error.message : "로그아웃을 확인하지 못했어요. 다시 시도해 주세요.");
     } finally {
       logoutPending = false;
@@ -232,6 +235,14 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
   const ready = refreshSession();
   return {
     ready, open,
+    confirmSession(value) { applySession(value, false); },
+    expireSession() {
+      sessionVersion += 1;
+      sessionController?.abort();
+      sessionTask = undefined;
+      applySession({ authenticated: false, user: null, csrf_token: null, refresh_available: false, requires_birth_registration: false });
+      announce("로그인 시간이 지났어요. 다시 로그인해 주세요.");
+    },
     destroy() {
       destroyed = true;
       providerVersion += 1;

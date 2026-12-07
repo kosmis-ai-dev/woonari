@@ -8,6 +8,10 @@ from pydantic import ConfigDict, Field, SecretStr, model_validator
 
 from app.models import Birth, Model
 
+# CR-035: refresh validity is measured from the initial login, not each rotation.
+ACCESS_SECONDS = 30 * 60
+REFRESH_SECONDS = 48 * 60 * 60
+
 
 class SocialProvider(StrEnum):
     kakao = "kakao"

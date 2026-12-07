@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_social_auth import FakeOAuthGateway, configured_settings
 
-from app.auth_browser import csrf_for, session_cookie_name
+from app.auth_browser import csrf_for, refresh_cookie_name, session_cookie_name
 from app.auth_models import SocialProvider
 from app.auth_providers import SocialOAuthGateway
 from app.auth_settings import AuthSettings
@@ -62,7 +62,7 @@ def login(client, *, provider="kakao", origin=ORIGINS[0]):
     state, query, _ = begin(client, provider=provider, origin=origin)
     response = client.get(f"/v1/auth/{provider}/callback", params={"state": state, "code": "unit-code"})
     assert response.status_code == 303, response.text
-    assert response.headers["location"] == origin + "/?login=success"
+    assert response.headers["location"] == origin + "/my-saju.html?login=success"
     return response, query
 
 
@@ -85,7 +85,7 @@ def test_public_provider_readiness_is_truthful_and_contains_no_credentials(brows
             assert item["login_path"] == f"/v1/auth/browser/{item['provider']}/login"
         assert "unit-" not in response.text and "client_secret" not in response.text
         assert "no-store" in response.headers["cache-control"]
-        assert session(client) == {"authenticated": False, "user": None, "csrf_token": None}
+        assert session(client) == {"authenticated": False, "user": None, "csrf_token": None, "refresh_available": False, "requires_birth_registration": False}
         assert not gateway.calls
         if not enabled:
             assert client.get("/v1/auth/browser/kakao/login", params={"frontend_origin": ORIGINS[0]}).status_code == 404
@@ -99,7 +99,7 @@ def test_all_provider_callbacks_handoff_only_http_only_session_cookie(browser_co
         response, query = login(client, provider=provider)
         assert response.content == b""
         assert "wn_at_" not in response.headers["location"] + response.text
-        assert "wn_rt_" not in str(response.headers) + response.text
+        assert "wn_rt_" not in response.headers["location"] + response.text
         assert "access_token" not in response.text and "refresh_token" not in response.text
         cookies = SimpleCookie()
         for header in response.headers.get_list("set-cookie"):
@@ -108,7 +108,7 @@ def test_all_provider_callbacks_handoff_only_http_only_session_cookie(browser_co
         assert cookie.value.startswith("wn_at_")
         assert cookie["httponly"] and cookie["samesite"] == "lax"
         assert cookie["path"] == "/" and cookie["domain"] == ""
-        assert cookie["max-age"] == "900" and not cookie["secure"]
+        assert cookie["max-age"] == "1800" and not cookie["secure"]
         assert f"woonari_oauth_{provider}" not in client.cookies
         value = session(client)
         assert value["authenticated"] is True
@@ -116,6 +116,9 @@ def test_all_provider_callbacks_handoff_only_http_only_session_cookie(browser_co
         assert re.fullmatch(r"[a-f0-9]{64}", value["csrf_token"])
         assert cookie.value not in str(value)
         assert value["csrf_token"] == csrf_for(cookie.value)
+        assert value["refresh_available"] and value["requires_birth_registration"]
+        assert cookies[refresh_cookie_name(False)]["max-age"] == "172800"
+        assert cookies[refresh_cookie_name(False)]["httponly"]
         assert gateway.calls[0][1]["redirect_uri"] == query["redirect_uri"][0]
 
 
@@ -193,7 +196,7 @@ def test_naver_local_alias_hops_before_state_then_keeps_callback_cookie_and_fron
             "state": query["state"][0], "code": "unit-code"
         })
         assert callback.status_code == 303
-        assert callback.headers["location"] == canonical_origin + "/?login=success"
+        assert callback.headers["location"] == canonical_origin + "/my-saju.html?login=success"
         assert len(gateway.calls) == 1
         assert gateway.calls[0][1]["redirect_uri"] == canonical_api + "/v1/auth/naver/callback"
         logged_in = client.get(canonical_api + "/v1/auth/browser/session", headers={"Origin": canonical_origin})
@@ -213,7 +216,7 @@ def test_naver_canonical_or_production_browser_login_does_not_add_a_host_hop(bro
     with browser_context(api=api) as (client, _, _, _):
         response, query = login(client, provider="naver", origin=origin)
         assert query["redirect_uri"] == [api + "/v1/auth/naver/callback"]
-        assert response.headers["location"] == origin + "/?login=success"
+        assert response.headers["location"] == origin + "/my-saju.html?login=success"
 
 
 @pytest.mark.parametrize("provider", ["kakao", "google"])
@@ -221,7 +224,7 @@ def test_other_providers_keep_the_requested_local_callback_host(browser_context,
     with browser_context(api="http://localhost:9090", auth_base="http://127.0.0.1:9090") as (client, _, _, _):
         response, query = login(client, provider=provider, origin=ORIGINS[1])
         assert query["redirect_uri"] == [f"http://localhost:9090/v1/auth/{provider}/callback"]
-        assert response.headers["location"] == ORIGINS[1] + "/?login=success"
+        assert response.headers["location"] == ORIGINS[1] + "/my-saju.html?login=success"
 
 
 @pytest.mark.parametrize("api,origin,configured_base", [
@@ -292,7 +295,7 @@ def test_frontend_cookie_prefix_is_hash_bound_and_cannot_redirect_before_validat
         assert "location" not in response.headers and not gateway.calls
         legitimate = client.get("/v1/auth/kakao/callback", params={"state": state, "code": "unit-code"})
         assert legitimate.status_code == 303
-        assert legitimate.headers["location"] == ORIGINS[2] + "/?login=success"
+        assert legitimate.headers["location"] == ORIGINS[2] + "/my-saju.html?login=success"
         assert len(gateway.calls) == 1
 
 
@@ -360,7 +363,7 @@ def test_valid_logout_revokes_and_clears_only_the_browser_session(browser_contex
         response = client.post("/v1/auth/browser/logout", headers={"Origin": ORIGINS[0], "X-Woonari-CSRF": csrf}, json={})
         assert response.status_code == 200 and response.json() == {"logged_out": True}
         assert session_cookie_name(False) not in client.cookies
-        assert session(client) == {"authenticated": False, "user": None, "csrf_token": None}
+        assert session(client) == {"authenticated": False, "user": None, "csrf_token": None, "refresh_available": False, "requires_birth_registration": False}
         with pytest.raises(DomainError):
             asyncio.run(app.state.auth_service.me(access))
 
@@ -376,12 +379,15 @@ def test_csrf_proof_cannot_be_reused_for_a_different_cookie_session(browser_cont
         assert session(client)["authenticated"]
 
 
-def test_access_expiry_clears_cookie_and_requires_explicit_login_without_refresh(browser_context):
+def test_access_expiry_clears_access_and_exposes_only_refresh_availability(browser_context):
     with browser_context() as (client, gateway, clock, _):
         login(client)
         assert session(client)["authenticated"]
-        clock[0] += 901
-        assert session(client) == {"authenticated": False, "user": None, "csrf_token": None}
+        clock[0] += 1801
+        value = session(client)
+        assert value["authenticated"] is False and value["user"] is None
+        assert value["refresh_available"] is True and value["requires_birth_registration"] is False
+        assert value["csrf_token"] == csrf_for(client.cookies.get(refresh_cookie_name(False)))
         assert session_cookie_name(False) not in client.cookies
         assert len(gateway.calls) == 1
 
