@@ -1,7 +1,10 @@
 /** CR-035 / T-058: owner registration, private data cleanup and safe renewal. */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash, webcrypto } from "node:crypto";
+import { existsSync } from "node:fs";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { AuthApiError, createAuthClient, startFrontend } from "../front/public/js/auth-api.js";
 import { createMemberBirthForm, readMemberBirth } from "../front/public/js/member-form.js";
 import { createMemberPage, renderMemberSaju } from "../front/public/js/my-saju.js";
@@ -14,7 +17,7 @@ const birth = { year: 1990, month: 5, day: 17, hour: 0, minute: 0, gender: "male
 const response = (data, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
 const saju = () => ({ solar_birth: "1990-05-17T00:00:00+09:00", lunar_birth: { year: 1990, month: 4, day: 23, leap_month: false },
   pillars: Object.fromEntries(["year", "month", "day", "hour"].map((key) => [key, { hangul: "경오", hanja: "庚午" }])),
-  day_master: "壬", elements: { wood: 0, fire: 4, earth: 1, metal: 2, water: 1 }, solar_term_window: {} });
+  day_master: "壬", elements: { 목: 0, 화: 3, 토: 0, 금: 4, 수: 1 }, solar_term_window: {} });
 
 function locks() {
   let pending = Promise.resolve();
@@ -229,4 +232,56 @@ test("Manse displays only real calculated values safely, including zero counts",
   assert.equal(document.elements.some((element) => ["script", "img", "iframe"].includes(element.tag)), false);
   assert.equal(document.elements.find((element) => element.tag === "details").open, undefined);
   assert.throws(() => renderMemberSaju({ message: "not a calculation" }, document));
+});
+
+test("member Manse renders the real Python public serializer contract without guessed field names", () => {
+  const localPython = fileURLToPath(new URL("../python_api/.venv/bin/python", import.meta.url));
+  const python = process.env.WOONARI_TEST_PYTHON || (existsSync(localPython) ? localPython : "python3");
+  const pythonApi = fileURLToPath(new URL("../python_api/", import.meta.url));
+  const program = String.raw`
+import json
+import socket
+import sys
+
+def forbid_network(*_args, **_kwargs):
+    raise AssertionError("The public Saju contract test must remain offline")
+
+socket.socket.connect = forbid_network
+socket.socket.connect_ex = forbid_network
+socket.getaddrinfo = forbid_network
+sys.path.insert(0, sys.argv[1])
+from app.calendar import calculate_saju
+from app.manse_store import ManseStore, configure_manse_store
+from app.models import Birth
+from app.public_results import saju_result
+
+# Use only the bundled read-only SQLite data; no Settings, dotenv or AWS client.
+configure_manse_store(ManseStore)
+birth = Birth.model_validate(json.load(sys.stdin))
+print(saju_result(calculate_saju(birth)).model_dump_json())
+`;
+  const data = JSON.parse(execFileSync(python, ["-I", "-B", "-c", program, pythonApi], {
+    input: JSON.stringify(birth), encoding: "utf8", timeout: 15000,
+    env: { PATH: process.env.PATH || "/usr/bin:/bin" },
+  }));
+  const document = documentFixture();
+  const card = renderMemberSaju(data, document);
+  assert.deepEqual(Object.keys(data.elements), ["목", "화", "토", "금", "수"]);
+  const elementList = document.elements.find((element) => element.className === "member-element-counts");
+  assert.deepEqual(elementList.children.map((item) => item.children.map((child) => child.textContent)), [
+    ["나무", String(data.elements.목)], ["불", String(data.elements.화)],
+    ["흙", String(data.elements.토)], ["금속", String(data.elements.금)], ["물", String(data.elements.수)],
+  ]);
+  assert.ok(card.textContent.includes("나무0") && card.textContent.includes("흙0"));
+  const pillars = document.elements.find((element) => element.className?.split(" ").includes("member-pillars"));
+  assert.deepEqual(pillars.children.map((item) => item.children[1].textContent),
+    ["year", "month", "day", "hour"].map((key) => data.pillars[key].hangul));
+  assert.ok(card.textContent.includes(`음력 ${data.lunar_birth.year}년 ${data.lunar_birth.month}월 ${data.lunar_birth.day}일`));
+});
+
+test("member Manse rejects the old fabricated English element shape instead of inventing counts", () => {
+  const data = { ...saju(), elements: { wood: 0, fire: 3, earth: 0, metal: 4, water: 1 } };
+  const document = documentFixture();
+  assert.throws(() => renderMemberSaju(data, document), { code: "invalid_member_result" });
+  assert.equal(document.elements.length, 0);
 });

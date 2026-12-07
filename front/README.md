@@ -94,3 +94,7 @@ npm run build
 `/my-saju.html`은 별도 Vite HTML 진입점입니다. 로그인한 회원의 생년월일·태어난 시간·성별·양력/음력·윤달을 등록·수정하고, 저장된 본인 사주로 계산한 만세력을 표시합니다. 사주가 없으면 로그인 후 이 페이지의 등록 화면으로 이동합니다. AI는 호출하지 않습니다.
 
 main과회원페이지 모두 www에서는 고정 apex 주소로 이동한 뒤 인증을 시작합니다. 개인정보·토큰은 기기 저장소/주소에 넣지 않으며, 폼 소유 회원 확인을 위한 ID만 현재 페이지 메모리에서 사용합니다. Vite는 index.html과 my-saju.html 두 파일을 만들고 배포 도구는 이 두 HTML만 no-cache로 게시합니다.
+
+## 화면·API 계약 검증
+
+저장한 만세력 표시까지 검증하려면 저장소 루트에서 `node --test tools/test_frontend_client.mjs tools/test_frontend_auth.mjs tools/test_member_page.mjs`를 실행합니다. 회원 테스트는 설치된 Python API 의존성이 필요하며 저장소의 `python_api/.venv/bin/python`을 우선 사용합니다. 다른 테스트 인터프리터는 `WOONARI_TEST_PYTHON` 절대 경로로 지정할 수 있습니다. Python 공개 계산 JSON을 직접 렌더러에 전달하며 네트워크·실회원·AI는 사용하지 않습니다.

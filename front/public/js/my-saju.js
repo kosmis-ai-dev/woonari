@@ -14,7 +14,7 @@ function node(document, tag, className, text) {
 
 export function renderMemberSaju(saju, document = globalThis.document) {
   const columns = [["year", "태어난 해"], ["month", "태어난 달"], ["day", "태어난 날"], ["hour", "태어난 시각"]];
-  const elements = [["wood", "나무"], ["fire", "불"], ["earth", "흙"], ["metal", "금속"], ["water", "물"]];
+  const elements = [["목", "나무"], ["화", "불"], ["토", "흙"], ["금", "금속"], ["수", "물"]];
   if (!saju || typeof saju.solar_birth !== "string" || !saju.solar_birth.trim() || !saju.lunar_birth
     || ["year", "month", "day"].some((key) => !Number.isInteger(saju.lunar_birth[key]))
     || typeof saju.lunar_birth.leap_month !== "boolean"
