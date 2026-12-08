@@ -1,4 +1,4 @@
-/** CR-028 / T-049, CR-029: client contracts; never contact an API or generate prose. */
+/** CR-028 / T-049, CR-029, CR-039 / T-065: client contracts; no API or AI calls. */
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
 import test from "node:test";
@@ -70,9 +70,9 @@ test("fresh local modules use local URLs and never fall back to cloud after fail
   }
 });
 
-test("all 17 selected services build strict public request shapes", () => {
-  assert.equal(SERVICES.length, 17);
-  assert.equal(new Set(SERVICES.map((service) => service.path)).size, 17);
+test("all 15 selected services build strict public request shapes", () => {
+  assert.equal(SERVICES.length, 15);
+  assert.equal(new Set(SERVICES.map((service) => service.path)).size, 15);
   for (const service of SERVICES) {
     const data = values(birthValues("partner"));
     const body = buildFortuneRequest(service, data);
@@ -177,7 +177,9 @@ test("request sends only an anonymous HTTPS JSON request with its exact body dig
 test("unknown paths and missing secure hashing cannot send a request", async () => {
   let calls = 0;
   const fake = async () => { calls += 1; return response(result); };
-  await assert.rejects(requestFortune({ path: "https://outside.invalid/" }, {}, { cryptoImpl: webcrypto, fetchImpl: fake }), { code: "unknown_service" });
+  for (const path of ["https://outside.invalid/", "/v1/fortunes/weekly", "/v1/fortunes/monthly"]) {
+    await assert.rejects(requestFortune({ path }, {}, { cryptoImpl: webcrypto, fetchImpl: fake }), { code: "unknown_service" });
+  }
   await assert.rejects(requestFortune(findService("daily"), {}, { cryptoImpl: {}, fetchImpl: fake }), { code: "secure_context_required" });
   assert.equal(calls, 0);
 });

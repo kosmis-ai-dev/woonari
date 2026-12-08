@@ -1,7 +1,7 @@
 # 프론트 정적 배포 · CR-027·CR-028 / T-047·T-049
 
 `front/`의 화면을 S3와 CloudFront로 배포하는 운영 절차입니다. 배포 대상은
-`front/dist/`의 정적 파일입니다. CR-028부터 17종 운세 입력·결과 화면이
+`front/dist/`의 정적 파일입니다. CR-028부터 운세 입력·결과 화면이
 `https://api.woonari.com`을 호출합니다. DB·Bedrock 연결은 API 서버가 담당하고 프론트에는
 접속 키를 넣지 않습니다. 소셜 로그인은 이번 공개 배포에서 제공하지 않습니다.
 실제 리소스 상태와 배포 완료 여부는 전용 명령으로 확인합니다.
@@ -101,3 +101,5 @@ CloudFront용 인증서는 `us-east-1`에서 관리합니다.
 사용량을 확인하세요. [S3 요금](https://aws.amazon.com/s3/pricing/),
 [CloudFront 요금](https://aws.amazon.com/cloudfront/pricing/),
 [Route53 요금](https://aws.amazon.com/route53/pricing/)
+
+CR-039부터 메인은 주간·월간을 제외한15종을 나의 운세/사랑·인간관계/나를 알아보기로 묶습니다. 기존 CSS·마스코트·회원 화면을 유지하며 정적 파일만 재배포합니다. 기존 백엔드17종의 경로·계산은 유지합니다.

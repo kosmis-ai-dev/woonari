@@ -1,5 +1,5 @@
 import { brandMark } from "./brand.js";
-import { SERVICE_GROUPS } from "./services.js";
+import { SERVICE_GROUPS, SERVICES } from "./services.js";
 import MASCOT from "../images/mascot.png";
 import { createFortuneDialog } from "./fortune-form.js";
 import { createAuthUI } from "./auth-ui.js";
@@ -85,7 +85,7 @@ function mountMain() {
         <section class="section" id="services">
           <div class="section-head">
             <span class="section-kicker">services</span>
-            <h2 class="section-title">나를 위한 17가지 운세</h2>
+            <h2 class="section-title">나를 위한 ${SERVICES.length}가지 운세</h2>
             <p class="section-desc">
               생년월일과 태어난 시각으로, 나에게 닿는 이야기를 만나 보세요.
             </p>

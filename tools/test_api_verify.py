@@ -1,4 +1,4 @@
-"""CR-028 / CR-038 T-064: deployment checks preserve auth policy and AI budget."""
+"""CR-028 / CR-038·039: deployment checks preserve compatibility, auth and AI budget."""
 
 import copy
 import hashlib
@@ -108,7 +108,9 @@ def test_all_frontend_services_are_covered_and_default_is_calculation_only():
         "/v1/auth/browser/providers", "/v1/auth/browser/session",
     }
     frontend = (verify.STATE.parents[1] / "front/public/js/services.js").read_text()
-    assert set(re.findall(r'path: "([^"]+)"', frontend)) == set(verify.PATHS)
+    frontend_paths = set(re.findall(r'path: "([^"]+)"', frontend))
+    assert frontend_paths <= set(verify.PATHS)
+    assert set(verify.PATHS) - frontend_paths == {"/v1/fortunes/weekly", "/v1/fortunes/monthly"}
     client, calls = mock_client()
     with client:
         report = verify.run_verification(client, FUNCTION_URL)

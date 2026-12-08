@@ -1,12 +1,10 @@
-/** CR-028 / T-049: one accessible input/result dialog for the 17 services. */
+/** CR-039 / T-065: one accessible input/result dialog for the selected services. */
 import { requestFortune } from "./fortune-api.js";
 import { renderFortuneResult } from "./fortune-result.js";
 import { findService, serviceOptions } from "./services.js";
 
 const SERVICE_NOTES = {
   yearly: "선택한 양력 연도 전체의 흐름을 살펴봐요.",
-  weekly: "조회 날짜가 속한 일요일부터 토요일까지의 흐름을 살펴봐요.",
-  monthly: "조회 날짜의 절기 기준으로 한 달의 흐름을 살펴봐요.",
   ddiluck: "본인의 사주로 12띠와의 관계를 살펴봐요. 상대방 정보는 필요하지 않아요.",
   ourgrowthluck: "두 사람의 생년월일시를 함께 입력해 주세요.",
   jewelryluck: "탄생석은 양력 생일로 살펴봐요. 양력으로 확인한 생일을 입력해 주세요.",
