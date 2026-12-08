@@ -1,0 +1,38 @@
+{
+  "id": "CR-040",
+  "title": "모바일 메인 히어로 겹침·과도한 여백 수정",
+  "request": "모바일에서  화면이 깨짐",
+  "summary": "첨부한 iPhone 화면의 큰 상단 공백과 마스코트·소개 문구 겹침을 모바일 순차 배치로 해결한다. 화면 높이/글꼴 변화에도 서로 침범하지 않고 버튼과 내용이 잘리지 않게 하며 데스크톱과 기존 기능을 보존한다.",
+  "status": "done",
+  "impact": {
+    "features": [
+      "F13",
+      "F14",
+      "F05"
+    ],
+    "verifyFeatures": [],
+    "tasksAdded": [
+      "T-066"
+    ],
+    "tasksReworked": [],
+    "tasksUpdated": [],
+    "tasksVerify": [],
+    "planChanged": true
+  },
+  "createdAt": "2026-12-08",
+  "updatedAt": "2026-12-08",
+  "history": [
+    {
+      "date": "2026-12-08",
+      "by": "ai",
+      "change": "CR-040",
+      "text": "모바일히어로버그 접수·착수: iPhone제보의큰상단공백과마스코트/브랜드/소개문구겹침은viewport높이+absolute배치구조에서발생한다.719px이하에서는마스코트→문구→CTA를normalflow로분리하고desktop브랜드/레이아웃과15메뉴·회원기능을보존한다."
+    },
+    {
+      "date": "2026-12-08",
+      "by": "ai",
+      "change": "CR-040",
+      "text": "T-066/CR-040 완료: 모바일히어로normalflow와뷰포트높이비의존배치·CTA2열. 실제다중모바일/가로모드와운영393x780에서gap20px·이미지로딩·가로넘침0·새CSS반영시각확인, desktop기존유지. Node69/게시·정적140/빌드통과, 기존정적8파일과양도메인SHA/MIME검증. API/DB관리/키/네트워크수정0·AI0, 명세/보드와main동기화를마무리한다."
+    }
+  ]
+}

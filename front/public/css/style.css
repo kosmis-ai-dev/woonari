@@ -1298,6 +1298,54 @@ dl.result-values,
   }
 }
 
+/* CR-040 / T-066: reserve the mascot's space in the mobile reading flow. */
+@media (max-width: 719px) {
+  .hero {
+    min-height: 0;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding: 20px 20px 30px;
+  }
+
+  .hero-stage {
+    position: relative;
+    inset: auto;
+    display: grid;
+    place-items: center;
+  }
+
+  .hero-stage::after { display: none; }
+
+  .hero-mascot {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    width: min(68vw, 260px);
+    max-width: 100%;
+    transform: none;
+    animation: floaty 5.6s ease-in-out infinite;
+  }
+
+  .hero-copy {
+    padding-top: 0;
+    max-width: none;
+  }
+
+  .hero .cta-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hero .cta-row > .btn {
+    min-width: 0;
+    min-height: 46px;
+    padding: 8px 10px;
+    font-size: clamp(0.8rem, 3.4vw, 0.95rem);
+    line-height: 1.5;
+  }
+}
+
 @media (min-width: 720px) {
   .site {
     width: min(100%, 760px);
