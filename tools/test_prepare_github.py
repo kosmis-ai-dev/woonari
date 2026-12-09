@@ -29,6 +29,15 @@ def test_unexpected_untracked_file_is_rejected(tmp_path):
         assert_publication_paths(tmp_path, {"source.asp"})
 
 
+def test_only_reviewed_infrastructure_is_included_and_credentials_fail_closed():
+    reviewed = "infra/woonari-fck-nat.json"
+    assert exclusion(ROOT / reviewed) is None
+    assert exclusion(ROOT / "infra/another-stack.json") == "unreviewed infrastructure file"
+    assert exclusion(ROOT / "infra/.env") == "runtime environment secrets"
+    with pytest.raises(RuntimeError, match="credential review"):
+        publication_bytes(b'{"client_secret": "synthetic-do-not-publish"}', reviewed)
+
+
 def test_tracked_file_is_rejected_even_if_it_is_now_ignored(tmp_path):
     git(tmp_path, "init")
     (tmp_path / "old-connection.env").write_text("synthetic stale file")

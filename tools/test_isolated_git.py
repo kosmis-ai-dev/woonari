@@ -432,6 +432,8 @@ def test_preparation_rejects_symlinked_index(prepared_python_tree):
 
 
 @pytest.mark.parametrize("path,data", [
+    ("infra/another-stack.json", b"{}"),
+    ("infra/.env", b"synthetic private environment"),
     ("python_api/.local/cache.json", b"{}"),
     ("python_api/app/legacy.asp", b"<% 1 %>"),
     ("images/site.png", b"synthetic site image"),
@@ -449,6 +451,16 @@ def test_history_blocks_private_asp_site_database_and_lfs(project, path, data):
     local_git(project, "commit", "-m", "synthetic disallowed tree")
     with pytest.raises(RuntimeError):
         subject.assert_python_history(subject.isolated_env())
+
+
+def test_history_accepts_only_the_reviewed_fck_nat_template(project):
+    subject.configure_repository(project[0])
+    file = project[1] / "infra/woonari-fck-nat.json"
+    file.parent.mkdir()
+    file.write_text('{"Description":"Reviewed synthetic infrastructure fixture"}\n')
+    local_git(project, "add", "--all")
+    local_git(project, "commit", "-m", "reviewed template fixture")
+    subject.assert_python_history(subject.isolated_env())
 
 
 def test_private_file_token_is_required_without_global_keychain_fallback(project, monkeypatch):

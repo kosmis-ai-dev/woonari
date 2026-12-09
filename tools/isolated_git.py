@@ -316,6 +316,10 @@ def _python_path(relative: str) -> bool:
         from prepare_github import FRONTEND_DIRECTORIES, FRONTEND_FILES
 
         return relative in FRONTEND_FILES or relative in FRONTEND_DIRECTORIES
+    if path.parts[0] == "infra":
+        from prepare_github import INFRASTRUCTURE_DIRECTORIES, INFRASTRUCTURE_FILES
+
+        return relative in INFRASTRUCTURE_FILES or relative in INFRASTRUCTURE_DIRECTORIES
     if len(path.parts) == 1:
         return relative in PYTHON_ROOT_FILES or relative in PYTHON_DIRECTORIES
     if path.parts[0] not in PYTHON_DIRECTORIES:
@@ -329,7 +333,7 @@ def _python_path(relative: str) -> bool:
 
 def assert_python_history(env: dict[str, str]) -> None:
     """T-036 / CR-016: check every reachable object, including removed ancestors."""
-    from prepare_github import FRONTEND_DIRECTORIES
+    from prepare_github import FRONTEND_DIRECTORIES, INFRASTRUCTURE_DIRECTORIES
 
     objects = _git(["-c", "core.quotePath=false", "rev-list", "--objects", "HEAD"], env, capture=True)
     if objects.returncode:
@@ -356,10 +360,10 @@ def assert_python_history(env: dict[str, str]) -> None:
     for commit in commits.stdout.splitlines():
         tree = _git(["ls-tree", "-r", "--name-only", "-z", commit], env, capture=True)
         if tree.returncode or any(
-            not _python_path(path) or path in FRONTEND_DIRECTORIES
+            not _python_path(path) or path in FRONTEND_DIRECTORIES or path in INFRASTRUCTURE_DIRECTORIES
             for path in tree.stdout.split("\0") if path
         ):
-            fail("과거 커밋에 승인된 Python·프론트 배포 범위 밖의 파일이 있습니다.")
+            fail("과거 커밋에 검토된 배포 범위 밖의 파일이 있습니다.")
     details = _git(
         ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
         env, capture=True, input_text="\n".join(sorted(identifiers)) + "\n",

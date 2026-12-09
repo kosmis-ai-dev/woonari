@@ -4,7 +4,8 @@
   "stage": "SM",
   "status": "done",
   "features": [
-    "F15"
+    "F15",
+    "F05"
   ],
   "dependsOn": [
     "T-070"
@@ -48,6 +49,12 @@
       "by": "ai",
       "change": "CR-042",
       "text": "관련 도구 테스트 306개 및 하위 검사 21개, 최종 micro 설정 회귀 24개, Ruff와 CloudFormation 변경 세트 확인을 통과했다. 최초 nano 스택과 IPv4 해제 확인. 두 임시 점검 Lambda의 전용 스택 삭제를 요청했다."
+    },
+    {
+      "date": "2026-12-09",
+      "by": "ai",
+      "change": "CR-042",
+      "text": "게시 도구는 검토한 infra/woonari-fck-nat.json 하나만 허용한다. 예상 밖 인프라 파일·환경설정과 템플릿 비밀값을 거부하며 새 템플릿의 Git 이력 허용을 회귀 검증한다."
     }
   ]
 }

@@ -102,6 +102,9 @@ FRONTEND_DIRECTORIES = frozenset(
     for relative in FRONTEND_FILES
     for parent in Path(relative).parents if parent != Path(".")
 )
+# CR-042 / T-071: publish the reviewed template, not an infrastructure directory tree.
+INFRASTRUCTURE_FILES = frozenset({"infra/woonari-fck-nat.json"})
+INFRASTRUCTURE_DIRECTORIES = frozenset({"infra"})
 
 
 def exclusion(path: Path) -> str | None:
@@ -119,6 +122,12 @@ def exclusion(path: Path) -> str | None:
         return "unreviewed frontend file, dependency or build output"
     if relative.as_posix() in FRONTEND_DIRECTORIES and not path.is_dir():
         return "frontend directory path is not a directory"
+    if relative.parts[0] == "infra" and relative.as_posix() not in (
+        INFRASTRUCTURE_FILES | INFRASTRUCTURE_DIRECTORIES
+    ):
+        return "unreviewed infrastructure file"
+    if relative.as_posix() in INFRASTRUCTURE_DIRECTORIES and not path.is_dir():
+        return "infrastructure directory path is not a directory"
     if relative.parts[0] == "_gabia" or relative.as_posix().startswith("old/log/injection_log/"):
         return "operational usage/security log"
     if relative.as_posix().startswith(("python_api/build/", "python_api/dist/")):
@@ -165,6 +174,7 @@ def publication_bytes(data: bytes, relative: str):
     }
     if findings and (
         relative.endswith(".py") or relative.startswith("python_api/app/") or frontend_runtime
+        or relative in INFRASTRUCTURE_FILES
     ):
         raise RuntimeError(f"Runtime source requires credential review before publication: {relative}")
     return sanitized, findings
@@ -278,7 +288,7 @@ def prepare(destination: Path):
         "change": "CR-012", "task": "T-025",
         "prepared_date": datetime.now(ZoneInfo("Asia/Seoul")).date().isoformat(),
         "repository": REMOTE, "branch": BRANCH,
-        "scope": "Python API, reviewed standalone frontend, source-derived rules, frozen provenance, tests, tools and project board. Original ASP, legacy site assets, dependencies, builds and private settings are excluded.",
+        "scope": "Python API, reviewed standalone frontend and infrastructure template, source-derived rules, frozen provenance, tests, tools and project board. Original ASP, legacy site assets, dependencies, builds and private settings are excluded.",
         "files": len(copied), "bytes": sum(item["bytes"] for item in copied),
         "asp_files": sum(item["path"].lower().endswith(".asp") for item in copied),
         "credential_values_stored_in_report": False,
