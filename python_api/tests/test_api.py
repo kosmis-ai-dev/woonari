@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi.testclient import TestClient
+from member_client import member_client
 
 from app.config import Settings
 from app.fortunes import analyze
@@ -17,7 +18,7 @@ def app():
 
 @pytest.fixture
 def client(app):
-    with TestClient(app) as value:
+    with member_client(app) as value:
         yield value
 
 
@@ -137,7 +138,7 @@ def test_health_only_reports_ai_setting_presence_without_exposing_values(key, mo
     application = create_app(Settings(
         _env_file=None, openai_api_key=key, openai_model=model, api_key="fixture-api-private",
     ))
-    with TestClient(application) as client:
+    with member_client(application) as client:
         response = client.get("/health")
     assert response.status_code == 200
     assert response.json()["ai_configured"] is (not missing)
@@ -165,7 +166,7 @@ def test_bedrock_health_checks_selected_provider_settings_and_never_uses_openai(
         _env_file=None, ai_provider="bedrock", bedrock_model_id=model, bedrock_region=region,
         openai_api_key=None, openai_model="",
     ))
-    with TestClient(application) as client:
+    with member_client(application) as client:
         response = client.get("/health")
         assert application.state.interpreter.name == "bedrock"
     assert response.status_code == 200
@@ -198,7 +199,7 @@ def test_custom_bedrock_interpreter_factory_generates_content_and_closes(client,
     )
     factory = Mock(return_value=interpreter)
     application = create_app(configured, interpreter_factory=factory)
-    with TestClient(application) as injected:
+    with member_client(application) as injected:
         assert injected.get("/health").json()["ai_configured"] is True
         assert injected.post("/v1/fortunes/daily", json=payload).json()["content"] is None
         interpreter.interpret.assert_not_called()
@@ -219,7 +220,7 @@ def test_bedrock_without_project_invoker_never_falls_back_to_openai(payload):
         _env_file=None, ai_provider="bedrock", bedrock_model_id="fixture-bedrock-model",
         bedrock_region="ap-southeast-2", openai_api_key=None, openai_model="",
     ))
-    with TestClient(application) as client:
+    with member_client(application) as client:
         response = client.post("/v1/fortunes/daily", json=payload | {"include_ai": True})
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "bedrock_not_configured"

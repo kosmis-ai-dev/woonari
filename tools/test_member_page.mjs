@@ -170,10 +170,13 @@ function view(client = {}) {
     session: async () => member, ...client };
   const page = createMemberPage({ container, document, client: api });
   return { page, document, container, find: (name) => document.elements.find((element) => element.className?.split(" ").includes(name)),
-    fields: () => Object.fromEntries(document.elements.filter((element) => element.name).map((element) => [element.name, element])) };
+    fields: () => Object.fromEntries(document.elements.filter((element) => element.name).map((element) => [element.name.replace(/^member_/, ""), element])) };
 }
 function fillBirth(actual, value = birth) {
-  for (const [key, item] of Object.entries(value)) actual.fields()[key].value = String(item);
+  const fields = actual.fields();
+  fields.birth_date.value = `${value.year}-${String(value.month).padStart(2, "0")}-${String(value.day).padStart(2, "0")}`;
+  fields.birth_time.value = `${String(value.hour).padStart(2, "0")}:${String(value.minute).padStart(2, "0")}`;
+  for (const key of ["calendar", "gender", "leap_month"]) fields[key].value = String(value[key]);
 }
 function profileChoices(actual) { return descendants(actual.find("member-profile-list")).filter((element) => hasClass(element, "member-profile-choice")); }
 function profileChoice(actual, id) { return profileChoices(actual).find((element) => element.attributes["data-profile-id"] === id); }
@@ -226,17 +229,17 @@ test("saved owner information opens as a summary and explicit edit/cancel never 
   assert.equal(profileChoice(actual, "self").attributes["aria-pressed"], "true");
   await actual.find("member-profile-edit").emit("click");
   assert.equal(actual.find("member-editor").hidden, false);
-  assert.equal(actual.fields().year.value, "1990");
+  assert.equal(actual.fields().birth_date.value, "1990-05-17");
   assert.equal(actual.find("member-profile-fields").hidden, true);
   assert.equal(actual.fields().relation_text.disabled, true);
-  actual.fields().year.value = "1988";
+  actual.fields().birth_date.value = "1988-05-17";
   await actual.find("member-edit-cancel").emit("click");
   assert.equal(writes, 0);
   assert.equal(actual.find("member-editor").hidden, true);
   assert.ok(actual.find("member-summary-details").textContent.includes("1990"));
   assert.ok(!actual.find("member-summary-details").textContent.includes("1988"));
   await actual.find("member-profile-edit").emit("click");
-  assert.equal(actual.fields().year.value, "1990");
+  assert.equal(actual.fields().birth_date.value, "1990-05-17");
 });
 
 test("adding a profile starts blank and selects only the server-confirmed new record and Manse", async () => {
@@ -256,7 +259,7 @@ test("adding a profile starts blank and selects only the server-confirmed new re
   await suggestion.emit("click");
   assert.equal(actual.fields().relation_text.value, "친구");
   assert.equal(actual.fields().alias.value, "");
-  assert.equal(actual.fields().year.value, "");
+  assert.equal(actual.fields().birth_date.value, "");
   actual.fields().alias.value = "별빛";
   fillBirth(actual, profileA.birth);
   await actual.find("member-birth-form").emit("submit");
@@ -280,10 +283,10 @@ test("editing an additional profile updates its captured ID and preserves the in
   await actual.page.updateSession(member);
   await profileChoice(actual, profileA.id).emit("click");
   await actual.find("member-profile-edit").emit("click");
-  assert.equal(actual.fields().year.value, "1991");
+  assert.equal(actual.fields().birth_date.value, "1991-05-17");
   assert.equal(actual.fields().relation_text.value, "친구");
   actual.fields().alias.value = "햇빛";
-  actual.fields().year.value = "1993";
+  actual.fields().birth_date.value = "1993-05-17";
   await actual.find("member-birth-form").emit("submit");
   assert.equal(updated.id, profileA.id); assert.equal(updated.options.ownerId, "owner-a");
   assert.deepEqual(updated.value, { relation_text: "친구", alias: "햇빛", birth: { ...profileA.birth, year: 1993 } });
@@ -294,7 +297,7 @@ test("editing an additional profile updates its captured ID and preserves the in
   assert.equal(actual.find("member-summary-name").textContent, "본인");
   assert.ok(actual.find("member-summary-details").textContent.includes("1990"));
   await actual.find("member-profile-edit").emit("click");
-  assert.equal(actual.fields().year.value, "1990");
+  assert.equal(actual.fields().birth_date.value, "1990-05-17");
 });
 
 test("saved profile labels remain literal text in choices, summaries and Manse titles", async () => {
@@ -354,13 +357,13 @@ test("logout and account switch immediately clear birth form and prior Manse val
   await actual.page.updateSession(member);
   assert.ok(actual.find("member-summary-details").textContent.includes("1990"));
   await actual.page.updateSession(anonymous);
-  assert.equal(actual.fields().year.value, ""); assert.equal(actual.find("member-manse").children.length, 0);
+  assert.equal(actual.fields().birth_date.value, ""); assert.equal(actual.find("member-manse").children.length, 0);
   assert.equal(actual.find("member-summary-name").textContent, "");
   assert.equal(profileChoices(actual).length, 0);
   assert.equal(actual.find("member-guest").hidden, false);
   stored = null;
   const changing = actual.page.updateSession({ ...member, user: { id: "owner-b", nickname: "새 회원" } });
-  assert.equal(actual.fields().year.value, ""); assert.equal(actual.find("member-manse").children.length, 0);
+  assert.equal(actual.fields().birth_date.value, ""); assert.equal(actual.find("member-manse").children.length, 0);
   await changing; assert.equal(actual.find("member-required").hidden, false);
 });
 
@@ -379,7 +382,7 @@ test("editing a related profile leaves no alias in hidden DOM or inputs after lo
     currentOwner = nextSession.user?.id;
     await actual.page.updateSession(nextSession);
     assert.ok(!actual.container.textContent.includes("별빛"), "Even hidden headings must release the previous member's alias");
-    assert.equal(actual.fields().alias.value, ""); assert.equal(actual.fields().relation_text.value, ""); assert.equal(actual.fields().year.value, "");
+    assert.equal(actual.fields().alias.value, ""); assert.equal(actual.fields().relation_text.value, ""); assert.equal(actual.fields().birth_date.value, "");
     assert.equal(actual.find("member-summary-name").textContent, "");
     assert.ok(!profileChoices(actual).some((choice) => choice.attributes["data-profile-id"] === profileA.id));
   }
@@ -400,7 +403,7 @@ test("an additional-profile write finishing after logout or account switch canno
     await actual.page.updateSession(nextSession);
     finishSave(profileA); await saving;
     assert.equal(writes, 1);
-    assert.equal(actual.fields().year.value, ""); assert.equal(actual.fields().alias.value, ""); assert.equal(actual.fields().relation_text.value, "");
+    assert.equal(actual.fields().birth_date.value, ""); assert.equal(actual.fields().alias.value, ""); assert.equal(actual.fields().relation_text.value, "");
     assert.equal(actual.find("member-summary-name").textContent, "");
     assert.equal(actual.find("member-manse").children.length, 0);
     assert.ok(!profileChoices(actual).some((choice) => choice.attributes["data-profile-id"] === profileA.id));
@@ -445,7 +448,7 @@ test("a late Manse response cannot reinsert private data after logout", async ()
   assert.equal(typeof finish, "function");
   await actual.page.updateSession(anonymous);
   finish(saju()); await loading;
-  assert.equal(actual.fields().year.value, ""); assert.equal(actual.find("member-manse").children.length, 0);
+  assert.equal(actual.fields().birth_date.value, ""); assert.equal(actual.find("member-manse").children.length, 0);
 });
 
 test("save failures do not fabricate a saved profile or Manse and account switches discard the form", async () => {
@@ -453,12 +456,12 @@ test("save failures do not fabricate a saved profile or Manse and account switch
     let calls = 0;
     const actual = view({ saveBirth: async () => { calls += 1; throw new AuthApiError("확인해 주세요.", code, code === "account_changed" ? 409 : 503); } });
     await actual.page.updateSession(member);
-    for (const [key, value] of Object.entries(birth)) actual.fields()[key].value = String(value);
+    fillBirth(actual);
     await actual.find("member-birth-form").emit("submit");
     assert.equal(calls, 1); assert.equal(actual.find("member-manse").children.length, 0);
     assert.equal(actual.find("member-home-link").hidden, true);
     if (code === "account_changed") {
-      assert.equal(actual.fields().year.value, "");
+      assert.equal(actual.fields().birth_date.value, "");
       assert.match(actual.find("member-status").textContent, /회원이 바뀌었어요/);
     } else assert.equal(actual.find("member-error").hidden, false);
   }

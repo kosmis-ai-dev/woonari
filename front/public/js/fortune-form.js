@@ -1,5 +1,7 @@
 /** CR-039 / T-065: one accessible input/result dialog for the selected services. */
-import { requestFortune } from "./fortune-api.js";
+import { AuthApiError, createAuthClient } from "./auth-api.js";
+import { createBirthInput, readMemberBirth } from "./birth-input.js";
+import { renderMemberSaju } from "./saju-view.js";
 import { renderFortuneResult } from "./fortune-result.js";
 import { findService, serviceOptions } from "./services.js";
 
@@ -97,186 +99,273 @@ export function buildFortuneRequest(service, data, includeAI = true) {
   return request;
 }
 
-function birthFields(prefix, title) {
-  const options = (count, suffix) => Array.from({ length: count }, (_, value) =>
-    `<option value="${value}">${String(value).padStart(2, "0")}${suffix}</option>`).join("");
-  return `
-    <fieldset class="birth-fields" data-birth="${prefix}">
-      <legend>${title}</legend>
-      <div class="birth-date-grid">
-        <label for="${prefix}-year">출생 연도<input id="${prefix}-year" name="${prefix}_year" type="number" min="1900" max="2050" placeholder="1990" inputmode="numeric" autocomplete="off" required /></label>
-        <label for="${prefix}-month">월<input id="${prefix}-month" name="${prefix}_month" type="number" min="1" max="12" placeholder="5" inputmode="numeric" autocomplete="off" required /></label>
-        <label for="${prefix}-day">일<input id="${prefix}-day" name="${prefix}_day" type="number" min="1" max="31" placeholder="17" inputmode="numeric" autocomplete="off" required /></label>
-      </div>
-      <div class="birth-pair-grid">
-        <label for="${prefix}-calendar">생일 달력<select id="${prefix}-calendar" name="${prefix}_calendar"><option value="solar">양력</option><option value="lunar">음력</option></select></label>
-        <label for="${prefix}-gender">성별<select id="${prefix}-gender" name="${prefix}_gender" required><option value="" selected disabled>선택해 주세요</option><option value="male">남성</option><option value="female">여성</option></select></label>
-      </div>
-      <label class="check-field"><input name="${prefix}_leap_month" type="checkbox" disabled />음력 윤달 생일이에요</label>
-      <div class="birth-pair-grid">
-        <label for="${prefix}-hour">태어난 시<select id="${prefix}-hour" name="${prefix}_hour" required><option value="" selected disabled>시 선택</option>${options(24, "시")}</select></label>
-        <label for="${prefix}-minute">분<select id="${prefix}-minute" name="${prefix}_minute">${options(60, "분")}</select></label>
-      </div>
-      <p class="field-hint">태어난 시각은 한국시간·24시간제로 입력해 주세요.</p>
-    </fieldset>`;
+function element(document, tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = String(text);
+  return node;
 }
 
-export function createFortuneDialog({ mascotUrl, requester = requestFortune, document = globalThis.document } = {}) {
-  const dialog = document.createElement("dialog");
-  dialog.className = "fortune-dialog";
-  dialog.setAttribute("aria-labelledby", "fortune-title");
-  dialog.innerHTML = `
-    <div class="fortune-dialog-heading">
-      <img class="dialog-mascot" src="${mascotUrl}" alt="" width="804" height="804" />
-      <div><span class="section-kicker">for you</span><h2 id="fortune-title"></h2></div>
-      <button class="dialog-close" type="button" aria-label="운세 화면 닫기">×</button>
-    </div>
-    <div class="fortune-dialog-content">
-      <p class="fortune-note" data-service-note></p>
-      <form class="fortune-form" autocomplete="off">
-        ${birthFields("birth", "나의 생년월일")}
-        <div data-partner-fields hidden>${birthFields("partner", "상대방의 생년월일")}</div>
-        <fieldset class="target-fields"><legend>언제의 흐름을 볼까요?</legend>
-          <label data-target-date for="fortune-target-date">조회 날짜<input id="fortune-target-date" name="target_date" type="date" min="1900-01-01" max="2050-12-31" required /></label>
-          <label data-target-year for="fortune-target-year" hidden>조회 연도<input id="fortune-target-year" name="target_year" type="number" min="1900" max="2050" inputmode="numeric" disabled required /></label>
-        </fieldset>
-        <p class="privacy-note">입력한 정보는 이 기기에 별도로 저장하지 않습니다.</p>
-        <div class="fortune-form-actions"><button class="btn btn-primary" name="reading_mode" value="reading" type="submit">운세 풀이 보기</button><button class="btn btn-ghost" name="reading_mode" value="calculation" type="submit">계산만 확인</button></div>
-      </form>
-      <div class="fortune-progress" role="status" aria-live="polite" hidden><span class="reading-spinner" aria-hidden="true"></span><p></p></div>
-      <p class="fortune-error" role="alert" tabindex="-1" hidden></p>
-      <div class="fortune-result" hidden></div>
-      <button class="btn btn-ghost reading-again" type="button" hidden>입력 수정하기</button>
-    </div>`;
-  document.body.append(dialog);
-  const form = dialog.querySelector("form");
-  const title = dialog.querySelector("#fortune-title");
-  const note = dialog.querySelector("[data-service-note]");
-  const partner = dialog.querySelector("[data-partner-fields]");
-  const progress = dialog.querySelector(".fortune-progress");
-  const errorBox = dialog.querySelector(".fortune-error");
-  const resultBox = dialog.querySelector(".fortune-result");
-  const again = dialog.querySelector(".reading-again");
-  let currentService;
-  let activeController;
-  let opener;
-  let progressTimers = [];
-
-  function syncOptions() {
-    const options = serviceOptions(currentService);
-    partner.hidden = !options.requiresPartner;
-    partner.querySelector("fieldset").disabled = !options.requiresPartner;
-    for (const prefix of ["birth", "partner"]) {
-      const calendar = form.elements.namedItem(`${prefix}_calendar`);
-      const leap = form.elements.namedItem(`${prefix}_leap_month`);
-      leap.disabled = calendar.value !== "lunar";
-      if (leap.disabled) leap.checked = false;
-      form.elements.namedItem(`${prefix}_day`).max = calendar.value === "lunar" ? "30" : "31";
-    }
-    const date = form.elements.namedItem("target_date");
-    const year = form.elements.namedItem("target_year");
-    date.disabled = options.annual;
-    year.disabled = !options.annual;
-    dialog.querySelector("[data-target-date]").hidden = options.annual;
-    dialog.querySelector("[data-target-year]").hidden = !options.annual;
+function createPersonPicker(document, { prefix, title, onChange }) {
+  const node = (tag, className, text) => element(document, tag, className, text);
+  const root = node("section", "fortune-person-picker");
+  root.setAttribute("data-person", prefix);
+  const label = node("label", "fortune-person-label", title);
+  label.setAttribute("for", `${prefix}-profile`);
+  const select = node("select", "fortune-person-select"); select.id = `${prefix}-profile`; select.name = `${prefix}_profile`;
+  const summary = node("div", "fortune-person-summary");
+  const name = node("strong", "fortune-person-name"); const details = node("p", "fortune-person-details"); summary.append(name, details);
+  const direct = node("button", "btn btn-ghost fortune-direct-toggle", "다른 사주 직접 입력"); direct.type = "button";
+  const directBox = node("div", "fortune-direct-input"); directBox.hidden = true;
+  const input = createBirthInput(document, { prefix, title: prefix === "partner" ? "상대방 사주 직접 입력" : "사주 직접 입력" });
+  const back = node("button", "btn btn-ghost fortune-saved-toggle", "저장된 사주로 돌아가기"); back.type = "button";
+  directBox.append(input.element, back);
+  root.append(label, select, summary, direct, directBox);
+  let records = []; let selection = ""; let busy = false;
+  function render() {
+    const current = records.find(({ id }) => id === selection);
+    select.value = selection;
+    summary.hidden = !current; directBox.hidden = selection !== "manual"; direct.hidden = selection === "manual";
+    name.textContent = current?.name || "";
+    const birth = current?.birth;
+    details.textContent = birth ? `${birth.year}.${String(birth.month).padStart(2, "0")}.${String(birth.day).padStart(2, "0")} · ${String(birth.hour).padStart(2, "0")}:${String(birth.minute).padStart(2, "0")} · ${birth.calendar === "solar" ? "양력" : `음력 ${birth.leap_month ? "윤달" : "일반 달"}`} · ${birth.gender === "male" ? "남성" : "여성"}` : "";
   }
-
-  function setBusy(busy) {
-    for (const timer of progressTimers) clearTimeout(timer);
-    progressTimers = [];
-    form.setAttribute("aria-busy", String(busy));
-    for (const group of form.querySelectorAll("fieldset")) group.disabled = busy;
-    for (const button of form.querySelectorAll("button[type='submit']")) button.disabled = busy;
-    progress.hidden = !busy;
-    if (busy) {
-      const message = progress.querySelector("p");
-      message.textContent = "나를 위한 풀이를 준비하고 있어요. 잠시만 기다려 주세요.";
-      progressTimers = [
-        setTimeout(() => { message.textContent = "조금 더 살펴보고 있어요. 이 화면에서 기다려 주세요."; }, 25000),
-        setTimeout(() => { message.textContent = "풀이가 길어지고 있어요. 잠시만 더 기다려 주세요."; }, 65000),
-      ];
-    } else if (currentService) syncOptions();
-  }
-
-  dialog.querySelector(".dialog-close").addEventListener("click", () => dialog.close());
-  form.addEventListener("change", () => { if (currentService && !activeController) syncOptions(); });
-  again.addEventListener("click", () => {
-    resultBox.hidden = true;
-    resultBox.replaceChildren();
-    again.hidden = true;
-    form.hidden = false;
-    form.elements.namedItem("birth_year").focus();
+  select.addEventListener("change", () => {
+    if (busy) return;
+    selection = select.value; input.fill(null); render(); onChange();
+    if (selection === "manual") input.focus();
   });
-  dialog.addEventListener("close", () => {
-    activeController?.abort();
-    activeController = undefined;
-    setBusy(false);
-    form.reset();
-    resultBox.replaceChildren();
-    errorBox.textContent = "";
-    opener?.focus();
+  for (const event of ["input", "change"]) input.element.addEventListener(event, () => { if (!busy) onChange(); });
+  direct.addEventListener("click", () => {
+    if (busy) return;
+    selection = "manual"; input.fill(null); render(); onChange(); input.focus();
+  });
+  back.addEventListener("click", () => {
+    if (busy) return;
+    selection = prefix === "birth" && records.length ? records[0].id : "";
+    input.fill(null); render(); onChange(); select.focus();
+  });
+  return {
+    element: root,
+    setRecords(values) {
+      records = values;
+      select.replaceChildren();
+      const empty = node("option", "", "사주를 선택해 주세요"); empty.value = ""; select.append(empty);
+      for (const record of records) { const option = node("option", "", record.name); option.value = record.id; select.append(option); }
+      const manual = node("option", "", "새 사주 직접 입력"); manual.value = "manual"; select.append(manual);
+      selection = prefix === "birth" && records.length ? records[0].id : ""; input.fill(null); render();
+    },
+    read() {
+      if (selection === "manual") {
+        try { return { birth: input.read(), name: prefix === "partner" ? "직접 입력한 상대방" : "직접 입력한 사주" }; }
+        catch (value) { if (value?.field) value.field = `${prefix}_${value.field}`; throw value; }
+      }
+      const record = records.find(({ id }) => id === selection);
+      if (!record) throw new FortuneInputError(prefix === "partner" ? "함께 볼 상대방의 사주를 선택해 주세요." : "운세를 볼 사주를 선택해 주세요.", `${prefix}_profile`);
+      return { birth: readMemberBirth(record.birth), name: record.name };
+    },
+    focus(field) { if (selection === "manual") input.focus(field?.replace(new RegExp(`^${prefix}_`), "")); else select.focus(); },
+    setBusy(value) { busy = value; select.disabled = value; direct.disabled = value; back.disabled = value; input.setDisabled(value); },
+    clear() { records = []; selection = ""; input.fill(null); select.replaceChildren(); render(); },
+  };
+}
+
+export function createFortuneDialog({ mascotUrl, client = createAuthClient(), document = globalThis.document,
+  onLogin = () => {}, onSessionExpired = () => {}, onVerifiedSession = () => {},
+  onRegistrationRequired = () => globalThis.location.assign("/my-saju.html") } = {}) {
+  const node = (tag, className, text) => element(document, tag, className, text);
+  const dialog = node("dialog", "fortune-dialog"); dialog.setAttribute("aria-labelledby", "fortune-title");
+  const heading = node("div", "fortune-dialog-heading");
+  const mascot = node("img", "dialog-mascot"); mascot.src = mascotUrl; mascot.alt = ""; mascot.width = 804; mascot.height = 804;
+  const title = node("h2", "", ""); title.id = "fortune-title";
+  const close = node("button", "dialog-close", "×"); close.type = "button"; close.setAttribute("aria-label", "운세 화면 닫기");
+  heading.append(mascot, title, close);
+  const content = node("div", "fortune-dialog-content");
+  const note = node("p", "fortune-note");
+  const form = node("form", "fortune-form"); form.noValidate = true; form.setAttribute("autocomplete", "off");
+  let activeController; let openingController; let epoch = 0; let ownerId; let currentService; let opener; let progressTimers = []; let loadingPeople = false;
+  const preview = node("div", "fortune-preview"); preview.hidden = true;
+  const resultBox = node("div", "fortune-result"); resultBox.hidden = true;
+  const errorBox = node("p", "fortune-error"); errorBox.hidden = true; errorBox.setAttribute("role", "alert"); errorBox.setAttribute("tabindex", "-1");
+  function invalidateResult() { preview.replaceChildren(); preview.hidden = true; resultBox.replaceChildren(); resultBox.hidden = true; errorBox.textContent = ""; errorBox.hidden = true; }
+  const birthPicker = createPersonPicker(document, { prefix: "birth", title: "누구의 운세를 볼까요?", onChange: invalidateResult });
+  const partnerPicker = createPersonPicker(document, { prefix: "partner", title: "함께 볼 상대방", onChange: invalidateResult });
+  const listNote = node("p", "fortune-profile-note"); listNote.setAttribute("role", "status");
+  const listRetry = node("button", "btn btn-ghost fortune-profiles-retry", "저장된 사주 다시 확인"); listRetry.type = "button"; listRetry.hidden = true;
+  const targets = node("fieldset", "target-fields"); targets.append(node("legend", "", "언제의 흐름을 볼까요?"));
+  const dateLabel = node("label", "", "조회 날짜"); dateLabel.setAttribute("for", "fortune-target-date");
+  const dateInput = node("input"); dateInput.id = "fortune-target-date"; dateInput.name = "target_date"; dateInput.type = "date";
+  dateInput.min = "1900-01-01"; dateInput.max = "2050-12-31"; dateInput.required = true; dateLabel.append(dateInput);
+  const yearLabel = node("label", "", "조회 연도"); yearLabel.setAttribute("for", "fortune-target-year");
+  const yearInput = node("input"); yearInput.id = "fortune-target-year"; yearInput.name = "target_year"; yearInput.type = "number";
+  yearInput.min = 1900; yearInput.max = 2050; yearInput.required = true; yearInput.setAttribute("inputmode", "numeric"); yearLabel.append(yearInput);
+  targets.append(dateLabel, yearLabel);
+  const actions = node("div", "fortune-form-actions");
+  const reading = node("button", "btn btn-primary", "운세 풀이 보기"); reading.type = "submit"; reading.name = "reading_mode"; reading.value = "reading";
+  const calculation = node("button", "btn btn-ghost", "계산만 확인"); calculation.type = "submit"; calculation.name = "reading_mode"; calculation.value = "calculation";
+  actions.append(reading, calculation);
+  form.append(birthPicker.element, partnerPicker.element, listNote, listRetry, targets,
+    node("p", "privacy-note", "직접 입력한 사주는 이번 풀이에만 사용해요. 저장된 사주는 내 사주·만세력에서 수정할 수 있어요."), actions);
+  const progress = node("div", "fortune-progress"); progress.hidden = true; progress.setAttribute("role", "status"); progress.setAttribute("aria-live", "polite");
+  const spinner = node("span", "reading-spinner"); spinner.setAttribute("aria-hidden", "true"); const progressText = node("p"); progress.append(spinner, progressText);
+  const again = node("button", "btn btn-ghost reading-again", "입력 수정하기"); again.type = "button"; again.hidden = true;
+  content.append(note, form, progress, preview, errorBox, resultBox, again); dialog.append(heading, content); document.body.append(dialog);
+
+  function setBusy(busy, message = "") {
+    for (const timer of progressTimers) clearTimeout(timer); progressTimers = [];
+    form.setAttribute("aria-busy", String(busy)); birthPicker.setBusy(busy); partnerPicker.setBusy(busy);
+    targets.disabled = busy; reading.disabled = busy || loadingPeople; calculation.disabled = busy || loadingPeople;
+    listRetry.disabled = busy || loadingPeople; again.disabled = busy; progress.hidden = !busy;
+    progressText.textContent = message;
+  }
+  function clear() {
+    epoch += 1; activeController?.abort(); openingController?.abort(); activeController = undefined; openingController = undefined;
+    ownerId = undefined; loadingPeople = false; birthPicker.clear(); partnerPicker.clear();
+    invalidateResult(); note.textContent = ""; title.textContent = ""; listNote.textContent = ""; listRetry.hidden = true;
+    dateInput.value = ""; yearInput.value = ""; again.hidden = true; form.hidden = false; setBusy(false);
+  }
+  function closeAndClear() { if (dialog.open) dialog.close(); else clear(); }
+  function failSession(value) {
+    if (value?.status === 401 || value?.code === "account_changed") {
+      closeAndClear(); onSessionExpired(); return true;
+    }
+    return false;
+  }
+  function showError(value) { errorBox.textContent = value?.message || "정보를 확인하지 못했어요. 다시 시도해 주세요."; errorBox.hidden = false; errorBox.focus(); }
+  const valid = (revision, controller) => epoch === revision && dialog.open && !controller.signal.aborted;
+  async function verifyOwner(signal) {
+    const expected = ownerId; const session = await client.session({ signal });
+    if (!session.authenticated) throw new AuthApiError("로그인한 뒤 운세를 이용해 주세요.", "auth_expired", 401);
+    if (session.user.id !== expected) throw new AuthApiError("로그인한 회원이 바뀌었어요. 운세를 다시 선택해 주세요.", "account_changed", 409);
+    onVerifiedSession(session); return session;
+  }
+  async function loadPeople(revision, controller) {
+    loadingPeople = true; setBusy(true, "저장된 사주 정보를 확인하고 있어요.");
+    listNote.textContent = "저장된 본인·가족 사주를 불러오고 있어요."; listRetry.hidden = true;
+    try {
+      const own = await client.getBirth({ ownerId, signal: controller.signal });
+      if (!valid(revision, controller)) return;
+      if (!own?.birth) { closeAndClear(); onRegistrationRequired(); return; }
+      const records = [{ id: "self", name: "본인", birth: readMemberBirth(own.birth) }];
+      birthPicker.setRecords(records); partnerPicker.setRecords(records);
+      try {
+        const response = await client.listProfiles({ ownerId, signal: controller.signal });
+        if (!valid(revision, controller)) return;
+        if (!Array.isArray(response?.items)) throw new Error("가족·지인 목록을 확인하지 못했어요.");
+        const extra = response.items.map((record) => {
+          if (typeof record.id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(record.id)
+            || typeof record.relation_text !== "string" || !record.relation_text.trim() || Array.from(record.relation_text).length > 32
+            || !(record.alias === null || typeof record.alias === "string" && record.alias.trim() && Array.from(record.alias).length <= 40)) {
+            throw new Error("저장된 사주를 확인하지 못했어요.");
+          }
+          return { id: record.id, name: `${record.relation_text}${record.alias ? ` · ${record.alias}` : ""}`, birth: readMemberBirth(record.birth) };
+        });
+        if (new Set(extra.map(({ id }) => id)).size !== extra.length) throw new Error("저장된 사주 목록을 다시 확인해 주세요.");
+        birthPicker.setRecords([...records, ...extra]); partnerPicker.setRecords([...records, ...extra]);
+        listNote.textContent = "저장된 사주를 선택하거나 다른 사주를 직접 입력할 수 있어요.";
+      } catch (value) {
+        if (!valid(revision, controller) || value?.name === "AbortError") return;
+        if (failSession(value)) return;
+        listNote.textContent = "가족·지인 목록을 불러오지 못했어요. 본인 사주를 이용하거나 직접 입력할 수 있어요."; listRetry.hidden = false;
+      }
+    } catch (value) {
+      if (!valid(revision, controller) || value?.name === "AbortError") return;
+      if (!failSession(value)) { showError(value); listNote.textContent = "저장된 사주를 다시 확인해 주세요."; listRetry.hidden = false; }
+    } finally {
+      if (valid(revision, controller)) { loadingPeople = false; setBusy(false); }
+    }
+  }
+
+  close.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => { clear(); opener?.focus(); });
+  again.addEventListener("click", () => { if (activeController) return; invalidateResult(); form.hidden = false; again.hidden = true; birthPicker.focus(); });
+  listRetry.addEventListener("click", async () => {
+    if (activeController || loadingPeople) return;
+    const controller = new AbortController(); openingController = controller;
+    await loadPeople(epoch, controller);
   });
   form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (activeController) return;
-    errorBox.hidden = true;
-    errorBox.textContent = "";
-    let payload;
+    event.preventDefault(); if (activeController || loadingPeople || !ownerId || !dialog.open) return;
+    invalidateResult(); let selected; let paired; let payload;
     try {
-      payload = buildFortuneRequest(currentService, new FormData(form), event.submitter?.value !== "calculation");
-    } catch (error) {
-      errorBox.textContent = error.message;
-      errorBox.hidden = false;
-      form.elements.namedItem(error.field)?.focus();
+      selected = birthPicker.read(); paired = serviceOptions(currentService).requiresPartner ? partnerPicker.read() : undefined;
+      if (serviceOptions(currentService).solarOnly && selected.birth.calendar !== "solar") {
+        throw new FortuneInputError("탄생석은 양력 생일이 필요해요. 다른 사주 직접 입력에서 확인한 양력 생일을 입력해 주세요.", "calendar");
+      }
+      const values = new Map();
+      for (const [prefix, person] of [["birth", selected], ["partner", paired]]) if (person) {
+        for (const [key, value] of Object.entries(person.birth)) values.set(`${prefix}_${key}`, key === "leap_month" ? value ? "on" : "" : String(value));
+      }
+      values.set("target_date", dateInput.value); values.set("target_year", yearInput.value);
+      payload = buildFortuneRequest(currentService, values, event.submitter?.value !== "calculation");
+    } catch (value) {
+      showError(value);
+      if (value.field === "target_date") dateInput.focus();
+      else if (value.field === "target_year") yearInput.focus();
+      else (value.field?.startsWith("partner") ? partnerPicker : birthPicker).focus(value.field);
       return;
     }
-    const controller = new AbortController();
-    activeController = controller;
-    setBusy(true);
+    const controller = new AbortController(); activeController = controller; const revision = epoch; const requestOwner = ownerId;
+    // This immutable snapshot is used for both preview and the single generation request.
+    payload.birth = Object.freeze({ ...payload.birth }); if (payload.partner) payload.partner = Object.freeze({ ...payload.partner }); Object.freeze(payload);
+    setBusy(true, "선택한 사주로 만세력을 계산하고 있어요.");
     try {
-      const result = await requester(currentService, payload, { signal: controller.signal });
-      if (activeController !== controller || !dialog.open) return;
-      resultBox.replaceChildren(renderFortuneResult(result, currentService, document));
-      resultBox.hidden = false;
-      form.hidden = true;
-      again.hidden = false;
-      resultBox.setAttribute("tabindex", "-1");
-      resultBox.focus();
-      dialog.querySelector(".fortune-dialog-content").scrollTop = 0;
-    } catch (error) {
-      if (activeController !== controller || !dialog.open || error.name === "AbortError") return;
-      errorBox.textContent = error.message || "풀이를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.";
-      errorBox.hidden = false;
-      errorBox.focus();
-    } finally {
-      if (activeController === controller) {
-        activeController = undefined;
-        setBusy(false);
-      }
-    }
+      await verifyOwner(controller.signal); if (!valid(revision, controller) || ownerId !== requestOwner) return;
+      const calculations = await Promise.all([client.calculateSaju(payload.birth, { serviceId: currentService.id, ownerId: requestOwner, signal: controller.signal }),
+        ...(payload.partner ? [client.calculateSaju(payload.partner, { serviceId: currentService.id, ownerId: requestOwner, signal: controller.signal })] : [])]);
+      if (!valid(revision, controller)) return;
+      preview.replaceChildren(renderMemberSaju(calculations[0], document, { title: `${selected.name}의 만세력` }),
+        ...(paired ? [renderMemberSaju(calculations[1], document, { title: `${paired.name}의 만세력` })] : []));
+      preview.hidden = false; form.hidden = true; content.scrollTop = 0;
+      progressText.textContent = payload.include_ai ? "이 사주를 바탕으로 풀이를 쓰고 있어요. 아래에서 만세력과 오행을 먼저 살펴보세요." : "계산 결과를 준비하고 있어요.";
+      progressTimers = [setTimeout(() => { progressText.textContent = "나를 위한 풀이를 조금 더 살펴보고 있어요. 만세력과 오행을 보며 잠시 기다려 주세요."; }, 25000),
+        setTimeout(() => { progressText.textContent = "풀이가 길어지고 있어요. 이 화면에서 잠시만 더 기다려 주세요."; }, 65000)];
+      const result = await client.fortune(currentService, payload, { ownerId: requestOwner, signal: controller.signal });
+      if (!valid(revision, controller)) return;
+      resultBox.replaceChildren(node("p", "fortune-selected-name", `${selected.name}${paired ? ` · ${paired.name}` : ""}의 운세`), renderFortuneResult(result, currentService, document));
+      resultBox.hidden = false; preview.hidden = true; form.hidden = true; again.hidden = false;
+      resultBox.setAttribute("tabindex", "-1"); resultBox.focus(); content.scrollTop = 0;
+    } catch (value) {
+      if (!valid(revision, controller) || value?.name === "AbortError") return;
+      if (!failSession(value)) { showError(value); again.hidden = !form.hidden; }
+    } finally { if (activeController === controller) { activeController = undefined; setBusy(false); } }
   });
 
   return {
-    open(identifier, trigger) {
-      const service = findService(identifier);
-      if (!service || dialog.open) return;
-      currentService = service;
-      opener = trigger;
-      form.reset();
-      form.hidden = false;
-      resultBox.hidden = true;
-      resultBox.replaceChildren();
-      again.hidden = true;
-      errorBox.hidden = true;
-      title.textContent = service.name;
-      note.textContent = SERVICE_NOTES[service.id] || "생년월일과 태어난 시각을 입력하면 나를 위한 흐름을 살펴드려요.";
-      const calendar = form.elements.namedItem("birth_calendar");
-      calendar.querySelector("option[value='lunar']").disabled = serviceOptions(service).solarOnly;
-      form.elements.namedItem("target_date").value = koreanToday();
-      form.elements.namedItem("target_year").value = serviceOptions(service).annual ? defaultTarget(service) : koreanToday().slice(0, 4);
-      syncOptions();
-      dialog.showModal();
-      dialog.querySelector(".fortune-dialog-content").scrollTop = 0;
+    async open(identifier, trigger) {
+      const service = findService(identifier); if (!service || dialog.open || openingController) return;
+      clear(); currentService = service; opener = trigger;
+      const revision = epoch; const controller = new AbortController(); openingController = controller;
+      title.textContent = service.name; form.hidden = true; note.textContent = "로그인 상태를 확인하고 있어요.";
+      dialog.showModal(); setBusy(true, "로그인 상태를 확인하고 있어요."); content.scrollTop = 0;
+      try {
+        const session = await client.session({ signal: controller.signal });
+        if (revision !== epoch || controller.signal.aborted) return;
+        onVerifiedSession(session);
+        if (!session.authenticated) { closeAndClear(); onLogin(trigger); return; }
+        if (session.requires_birth_registration) { closeAndClear(); onRegistrationRequired(); return; }
+        ownerId = session.user.id; title.textContent = service.name;
+        note.textContent = SERVICE_NOTES[service.id] || "저장된 사주를 고르면 바로 나를 위한 운세를 볼 수 있어요.";
+        const options = serviceOptions(service); partnerPicker.element.hidden = !options.requiresPartner;
+        dateLabel.hidden = options.annual; yearLabel.hidden = !options.annual; dateInput.disabled = options.annual; yearInput.disabled = !options.annual;
+        dateInput.value = koreanToday(); yearInput.value = options.annual ? defaultTarget(service) : koreanToday().slice(0, 4);
+        form.hidden = false;
+        await loadPeople(revision, controller);
+      } catch (value) {
+        if (revision !== epoch || value?.name === "AbortError") return;
+        if (value?.status === 401) { closeAndClear(); onSessionExpired(value); }
+        else {
+          setBusy(false); form.hidden = true;
+          note.textContent = "로그인 상태를 확인하지 못했어요. 이 화면을 닫고 운세를 다시 선택해 주세요.";
+          showError(value);
+        }
+      } finally { if (openingController === controller) openingController = undefined; }
     },
+    updateSession(value) {
+      if (ownerId && (!value.authenticated || value.user?.id !== ownerId || value.requires_birth_registration)) closeAndClear();
+      else if (openingController && !value.authenticated) { clear(); }
+    },
+    close: closeAndClear,
+    destroy() { closeAndClear(); dialog.remove(); },
   };
 }

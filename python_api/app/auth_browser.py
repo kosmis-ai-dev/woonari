@@ -185,6 +185,17 @@ def _matches_csrf(request: Request, token: str | None) -> bool:
     return bool(token and _CSRF.fullmatch(proof) and hmac.compare_digest(proof, csrf_for(token)))
 
 
+def browser_access(request: Request, *, write: bool = False) -> str:
+    """CR-041: share the exact Origin/access-cookie proof for member operations."""
+    target_for_origin(request.headers.get("origin"))
+    access, _, _ = _cookies(request)
+    if not access:
+        raise DomainError("unauthorized", "로그인이 필요합니다.", 401)
+    if write:
+        _require_csrf(request, access)
+    return access
+
+
 def _unauthorized_response(error: DomainError, *, secure: bool) -> JSONResponse:
     status, body = public_error(error)
     response = JSONResponse(body, status_code=status, headers={"WWW-Authenticate": "Bearer"})
@@ -340,51 +351,42 @@ def browser_auth_router(*, enabled: bool) -> APIRouter:
         _set_login_cookies(response, result, secure=secure)
         return value
 
-    def owner_access(request: Request, *, write: bool = False) -> str:
-        target_for_origin(request.headers.get("origin"))
-        access, refresh, _ = _cookies(request)
-        if not access:
-            raise DomainError("unauthorized", "로그인이 필요합니다.", 401)
-        if write:
-            _require_csrf(request, access)
-        return access
-
     @router.get("/me/birth", response_model=MemberBirthProfile, summary="내 생년월일시 조회 · 브라우저 로그인")
     async def get_birth(request: Request):
-        return await request.app.state.auth_service.get_birth(owner_access(request))
+        return await request.app.state.auth_service.get_birth(browser_access(request))
 
     @router.put("/me/birth", response_model=MemberBirthProfile, summary="내 생년월일시 필수 등록·전체 수정")
     async def put_birth(request: Request, body: Birth):
-        return await request.app.state.auth_service.put_birth(owner_access(request, write=True), body)
+        return await request.app.state.auth_service.put_birth(browser_access(request, write=True), body)
 
     @router.patch("/me/birth", response_model=MemberBirthProfile, summary="내 생년월일시 일부 수정")
     async def patch_birth(request: Request, body: BirthProfilePatch):
-        return await request.app.state.auth_service.patch_birth(owner_access(request, write=True), body)
+        return await request.app.state.auth_service.patch_birth(browser_access(request, write=True), body)
 
     @router.get("/me/saju", response_model=PublicSajuResult, summary="내 저장 정보로 만세력 보기")
     async def own_saju(request: Request):
-        result = await request.app.state.auth_service.get_saved_saju(owner_access(request))
+        result = await request.app.state.auth_service.get_saved_saju(browser_access(request))
         return saju_result(result)
 
     @router.get("/me/profiles", response_model=SajuProfileList, summary="내 가족·지인 사주 목록")
     async def list_profiles(request: Request) -> SajuProfileList:
-        return await request.app.state.auth_service.list_saju_profiles(owner_access(request))
+        return await request.app.state.auth_service.list_saju_profiles(browser_access(request))
 
     @router.post("/me/profiles", response_model=SajuProfile, status_code=201, summary="가족·지인 사주 추가")
     async def create_profile(request: Request, body: SajuProfileInput) -> SajuProfile:
-        return await request.app.state.auth_service.create_saju_profile(owner_access(request, write=True), body)
+        return await request.app.state.auth_service.create_saju_profile(browser_access(request, write=True), body)
 
     @router.get("/me/profiles/{profile_id}", response_model=SajuProfile, summary="내가 등록한 사주 조회")
     async def get_profile(request: Request, profile_id: UUID) -> SajuProfile:
-        return await request.app.state.auth_service.get_saju_profile(owner_access(request), str(profile_id))
+        return await request.app.state.auth_service.get_saju_profile(browser_access(request), str(profile_id))
 
     @router.put("/me/profiles/{profile_id}", response_model=SajuProfile, summary="가족·지인 사주 전체 수정")
     async def update_profile(request: Request, profile_id: UUID, body: SajuProfileInput) -> SajuProfile:
-        return await request.app.state.auth_service.update_saju_profile(owner_access(request, write=True), str(profile_id), body)
+        return await request.app.state.auth_service.update_saju_profile(browser_access(request, write=True), str(profile_id), body)
 
     @router.get("/me/profiles/{profile_id}/saju", response_model=PublicSajuResult, summary="등록한 가족·지인의 만세력 보기")
     async def profile_saju(request: Request, profile_id: UUID) -> PublicSajuResult:
-        result = await request.app.state.auth_service.get_profile_saju(owner_access(request), str(profile_id))
+        result = await request.app.state.auth_service.get_profile_saju(browser_access(request), str(profile_id))
         return saju_result(result)
 
     return router

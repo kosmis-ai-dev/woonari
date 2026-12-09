@@ -16,7 +16,9 @@ function button(document, className, text) {
 
 export function createAuthUI({ container, noticeElement, document = globalThis.document,
   location = globalThis.location, history = globalThis.history, client = createAuthClient(),
-  navigate = (url) => location.assign(url), onSessionChange = () => {} } = {}) {
+  navigate = (url) => location.assign(url), onSessionChange = () => {},
+  eventTarget = document.defaultView || globalThis.window,
+  channelFactory = (name) => eventTarget?.BroadcastChannel ? new eventTarget.BroadcastChannel(name) : null } = {}) {
   const controls = node(document, "div", "auth-controls");
   const login = button(document, "auth-login-button", "로그인");
   login.setAttribute("aria-haspopup", "dialog");
@@ -66,7 +68,7 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
   errorBox.setAttribute("role", "alert");
   errorBox.hidden = true;
   const retry = button(document, "btn btn-ghost auth-retry", "다시 확인하기");
-  const hint = node(document, "p", "auth-hint", "로그인 없이도 모든 운세를 이용할 수 있어요.");
+  const hint = node(document, "p", "auth-hint", "로그인하면 저장한 사주로 모든 운세를 이용할 수 있어요.");
   content.append(intro, status, list, errorBox, retry, hint);
   dialog.append(heading, content);
   document.body.append(dialog);
@@ -83,6 +85,23 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
   let navigating = false;
   let logoutPending = false;
   let outcome = consumeLoginOutcome(location, history);
+  let sessionChannel;
+
+  function anonymousSession() {
+    return { authenticated: false, user: null, csrf_token: null, refresh_available: false, requires_birth_registration: false };
+  }
+
+  function cancelSessionCheck() {
+    sessionVersion += 1;
+    sessionController?.abort();
+    sessionController = undefined;
+    sessionTask = undefined;
+  }
+
+  function publishSessionChange() {
+    // The channel carries no account, session or birth information.
+    try { sessionChannel?.postMessage("changed"); } catch { /* Lifecycle checks remain available. */ }
+  }
 
   function announce(message) {
     notice.textContent = message;
@@ -103,7 +122,7 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
     if (notify) onSessionChange(state);
   }
 
-  async function refreshSession() {
+  async function refreshSession({ notifyUnchanged = true } = {}) {
     if (sessionTask) return sessionTask;
     const revision = ++sessionVersion;
     const controller = new AbortController();
@@ -112,13 +131,18 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
       try {
         const value = await client.session({ signal: controller.signal });
         if (destroyed || revision !== sessionVersion) return;
-        applySession(value);
+        const sameMember = state.authenticated === value.authenticated
+          && (!value.authenticated || state.user.id === value.user.id)
+          && state.requires_birth_registration === value.requires_birth_registration;
+        applySession(value, notifyUnchanged || !sameMember);
         if (outcome === "success") {
           announce(value.authenticated ? "로그인했어요. 반가워요." : "로그인을 확인하지 못했어요. 다시 로그인해 주세요.");
+          if (value.authenticated) publishSessionChange();
           outcome = null;
         }
       } catch (error) {
         if (destroyed || revision !== sessionVersion || error.name === "AbortError") return;
+        applySession(anonymousSession());
         announce("로그인 상태를 확인하지 못했어요. 로그인 버튼에서 다시 확인해 주세요.");
       } finally {
         if (revision === sessionVersion) {
@@ -129,6 +153,23 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
     };
     sessionTask = Promise.resolve().then(work);
     return sessionTask;
+  }
+
+  function revalidateSession() {
+    if (destroyed || logoutPending) return;
+    return refreshSession({ notifyUnchanged: false });
+  }
+
+  function revalidateVisibleSession() {
+    if (document.visibilityState !== "hidden") return revalidateSession();
+  }
+
+  function receiveSessionChange(event) {
+    if (destroyed || event.data !== "changed") return;
+    cancelSessionCheck();
+    // A changed cookie makes the old page's private views unsafe until verified.
+    applySession(anonymousSession());
+    return revalidateSession();
   }
 
   async function loadProviders() {
@@ -154,10 +195,10 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
         availability.textContent = provider.configured ? "" : "준비 중";
       }
       status.textContent = items.some((provider) => provider.configured)
-        ? "원하는 로그인 방법을 선택해 주세요." : "로그인을 준비하고 있어요. 운세는 바로 이용할 수 있어요.";
+        ? "원하는 로그인 방법을 선택해 주세요." : "로그인을 준비하고 있어요. 준비가 완료되면 운세를 이용할 수 있어요.";
     } catch (error) {
       if (destroyed || revision !== providerVersion || error.name === "AbortError") return;
-      status.textContent = "운세는 로그인 없이도 이용할 수 있어요.";
+      status.textContent = "로그인 방법을 준비하고 있어요. 준비가 완료되면 운세를 이용할 수 있어요.";
       for (const { availability } of providerButtons.values()) availability.textContent = "확인 필요";
       showError(error);
     } finally {
@@ -209,17 +250,16 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
     if (!state.authenticated || logoutPending) return;
     logoutPending = true;
     logout.disabled = true;
-    sessionVersion += 1;
-    sessionController?.abort();
-    sessionTask = undefined;
+    cancelSessionCheck();
     try {
       await client.logout(state.csrf_token);
       if (destroyed) return;
-      applySession({ authenticated: false, user: null, csrf_token: null });
+      applySession(anonymousSession());
+      publishSessionChange();
       announce("로그아웃했어요.");
     } catch (error) {
       if (destroyed) return;
-      if (error.code === "auth_expired" || error.status === 401) applySession({ authenticated: false, user: null, csrf_token: null });
+      if (error.code === "auth_expired" || error.status === 401) applySession(anonymousSession());
       announce(error instanceof AuthApiError ? error.message : "로그아웃을 확인하지 못했어요. 다시 시도해 주세요.");
     } finally {
       logoutPending = false;
@@ -228,27 +268,44 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
   });
 
   if (outcome === "cancelled" || outcome === "error") {
-    announce(outcome === "cancelled" ? "로그인을 취소했어요. 운세는 계속 이용할 수 있어요."
+    announce(outcome === "cancelled" ? "로그인을 취소했어요. 운세를 보려면 다시 로그인해 주세요."
       : "로그인을 마치지 못했어요. 다시 시도해 주세요.");
     outcome = null;
+  }
+  eventTarget?.addEventListener("focus", revalidateSession);
+  eventTarget?.addEventListener("pageshow", revalidateSession);
+  document.addEventListener?.("visibilitychange", revalidateVisibleSession);
+  try {
+    sessionChannel = channelFactory("woonari-session-changes");
+    sessionChannel?.addEventListener("message", receiveSessionChange);
+  } catch {
+    sessionChannel?.close();
+    sessionChannel = undefined;
   }
   const ready = refreshSession();
   return {
     ready, open,
-    confirmSession(value) { applySession(value, false); },
+    confirmSession(value) {
+      if (destroyed) return;
+      cancelSessionCheck();
+      applySession(value, false);
+    },
     expireSession() {
-      sessionVersion += 1;
-      sessionController?.abort();
-      sessionTask = undefined;
-      applySession({ authenticated: false, user: null, csrf_token: null, refresh_available: false, requires_birth_registration: false });
+      if (destroyed) return;
+      cancelSessionCheck();
+      applySession(anonymousSession());
       announce("로그인 시간이 지났어요. 다시 로그인해 주세요.");
     },
     destroy() {
       destroyed = true;
       providerVersion += 1;
-      sessionVersion += 1;
+      cancelSessionCheck();
       providerController?.abort();
-      sessionController?.abort();
+      eventTarget?.removeEventListener("focus", revalidateSession);
+      eventTarget?.removeEventListener("pageshow", revalidateSession);
+      document.removeEventListener?.("visibilitychange", revalidateVisibleSession);
+      sessionChannel?.removeEventListener("message", receiveSessionChange);
+      sessionChannel?.close();
       if (dialog.open) dialog.close();
       dialog.remove();
       controls.remove();

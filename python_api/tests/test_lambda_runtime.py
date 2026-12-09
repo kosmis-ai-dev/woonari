@@ -59,7 +59,7 @@ def test_valid_lambda_context_allows_qualified_function_and_requires_no_sts():
 
 @pytest.mark.parametrize("changes", [
     {"woonari_env": "development"}, {"woonari_db_backend": "sqlite"},
-    {"ai_quota_backend": "sqlite"}, {"woonari_auth_enabled": True},
+    {"ai_quota_backend": "sqlite"},
     {"woonari_aws_account_id": "444455556666"}, {"ai_quota_region": "us-east-1"},
     {"woonari_lambda_function_name": "woonari-other"},
 ])
@@ -95,7 +95,8 @@ def test_every_temporary_credential_is_required_without_default_chain(key):
             session_factory=lambda **_: pytest.fail("No session may be created"))
 
 
-def test_sdk_session_pins_role_region_endpoint_ca_and_one_attempt():
+@pytest.mark.parametrize("auth_enabled", [False, True])
+def test_sdk_session_pins_role_region_endpoint_ca_and_one_attempt(auth_enabled):
     recorded = {}
     expected_client = object()
 
@@ -108,7 +109,7 @@ def test_sdk_session_pins_role_region_endpoint_ca_and_one_attempt():
             recorded["client"] = values
             return expected_client
 
-    result = runtime.lambda_dynamodb_client(settings(), CONTEXT, environment=ENVIRONMENT,
+    result = runtime.lambda_dynamodb_client(settings(woonari_auth_enabled=auth_enabled), CONTEXT, environment=ENVIRONMENT,
         session_factory=Session)
     assert result is expected_client
     values = recorded["session"]
@@ -272,7 +273,8 @@ def test_dedicated_frontend_cors_allows_json_payload_hash(origin, tmp_path):
         assert "x-amz-content-sha256" in response.headers["access-control-allow-headers"].lower()
         assert response.headers["access-control-allow-credentials"] == "true"
         invalid = client.post("/v1/fortunes/daily", json={}, headers={"Origin": origin})
-        assert invalid.status_code == 422 and invalid.headers["access-control-allow-origin"] == origin
+        assert invalid.status_code == 503 and invalid.headers["access-control-allow-origin"] == origin
+        assert invalid.json()["error"]["code"] == "login_unavailable"
 
 
 @pytest.mark.parametrize("origins", [("*",), ("https://another.example",), ("http://woonari.com",),

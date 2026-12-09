@@ -2,10 +2,13 @@
 import assert from "node:assert/strict";
 import { createHash, webcrypto } from "node:crypto";
 import test from "node:test";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 import { SERVICES, findService } from "../front/public/js/services.js";
 import { buildFortuneRequest, defaultTarget, koreanToday } from "../front/public/js/fortune-form.js";
-import { API_BASE_URL, FortuneApiError, apiBaseUrlForHostname, requestFortune, sha256Body } from "../front/public/js/fortune-api.js";
+import { API_BASE_URL, FortuneApiError, apiBaseUrlForHostname, requestFortune as rawRequestFortune, sha256Body } from "../front/public/js/fortune-api.js";
+import { createAuthClient } from "../front/public/js/auth-api.js";
 import { renderFortuneResult } from "../front/public/js/fortune-result.js";
 
 function birthValues(prefix = "birth", changes = {}) {
@@ -23,6 +26,15 @@ function values(changes = {}) {
 
 const result = { content: "예시 풀이", interpretation: null, result: { kind: "daily", calculations: [] } };
 const response = (data, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
+const session = { authenticated: true, user: { id: "unit-member", nickname: "회원" }, csrf_token: "a".repeat(64), refresh_available: false, requires_birth_registration: false };
+function requestFortune(service, payload, { fetchImpl, cryptoImpl = webcrypto, signal, timeoutMs } = {}) {
+  const client = createAuthClient({ cryptoImpl, timeoutMs,
+    locks: { request: (_name, _options, work) => work() },
+    fetchImpl: (url, options) => url.endsWith("/session") ? Promise.resolve(response(session)) : fetchImpl(url, options),
+  });
+  return client.fortune(service, payload, { ownerId: "unit-member", signal, timeoutMs });
+}
+
 
 test("loopback frontend hostnames choose the matching local API", () => {
   assert.equal(apiBaseUrlForHostname("localhost"), "http://localhost:9090");
@@ -33,40 +45,33 @@ test("loopback frontend hostnames choose the matching local API", () => {
   ]) assert.equal(apiBaseUrlForHostname(hostname), "https://api.woonari.com");
 });
 
-test("fresh local modules use local URLs and never fall back to cloud after failure", { concurrency: false }, async () => {
-  const originalLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
-  try {
-    for (const hostname of ["localhost", "127.0.0.1"]) {
-      Object.defineProperty(globalThis, "location", { configurable: true, value: { hostname } });
-      const localClient = await import(`../front/public/js/fortune-api.js?local-routing-test=${hostname}`);
-      const expected = `http://${hostname}:9090/v1/fortunes/daily`;
-      assert.equal(localClient.API_BASE_URL, `http://${hostname}:9090`);
-      const payload = buildFortuneRequest(findService("daily"), values(), false);
-      let calls = [];
-      const actual = await localClient.requestFortune(findService("daily"), payload, {
-        cryptoImpl: webcrypto,
-        fetchImpl: async (url, options) => {
-          calls.push(url);
-          assert.equal(options.body, JSON.stringify(payload));
-          assert.equal(options.headers["x-amz-content-sha256"], createHash("sha256").update(options.body).digest("hex"));
-          return response(result);
-        },
-      });
-      assert.equal(actual, result);
-      assert.deepEqual(calls, [expected]);
-      calls = [];
-      await assert.rejects(localClient.requestFortune(findService("daily"), payload, {
-        cryptoImpl: webcrypto,
-        fetchImpl: async (url) => {
-          calls.push(url);
-          throw new TypeError("Local API unavailable");
-        },
-      }), { code: "connection_failed" });
-      assert.deepEqual(calls, [expected]);
-    }
-  } finally {
-    if (originalLocation) Object.defineProperty(globalThis, "location", originalLocation);
-    else delete globalThis.location;
+test("fresh local authenticated requests stay local and never fall back to cloud", () => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  for (const hostname of ["localhost", "127.0.0.1"]) {
+    const program = `globalThis.location = { hostname: ${JSON.stringify(hostname)} };
+      const { createAuthClient } = await import('./front/public/js/auth-api.js');
+      const { findService } = await import('./front/public/js/services.js');
+      const { webcrypto } = await import('node:crypto');
+      const member = ${JSON.stringify(session)};
+      const value = ${JSON.stringify(result)};
+      let calls = [], fail = false;
+      const client = createAuthClient({cryptoImpl:webcrypto,locks:{request:(_n,_o,work)=>work()},fetchImpl:async(url,options)=>{
+        calls.push(url);
+        if(url.endsWith('/session'))return{ok:true,status:200,json:async()=>member};
+        if(fail)throw new TypeError('Local unavailable');
+        return{ok:true,status:200,json:async()=>value};
+      }});
+      await client.fortune(findService('daily'),{}, {ownerId:'unit-member'});
+      const success=calls;calls=[];fail=true;let code;
+      try{await client.fortune(findService('daily'),{}, {ownerId:'unit-member'});}catch(error){code=error.code;}
+      process.stdout.write(JSON.stringify({success,failed:calls,code}));`;
+    const child = spawnSync(process.execPath, ["--input-type=module", "-e", program], { cwd: root, encoding: "utf8" });
+    assert.equal(child.status, 0, child.stderr);
+    const actual = JSON.parse(child.stdout);
+    const base = `http://${hostname}:9090`;
+    assert.deepEqual(actual.success, [base + "/v1/auth/browser/session", base + "/v1/fortunes/daily", base + "/v1/auth/browser/session"]);
+    assert.deepEqual(actual.failed, [base + "/v1/auth/browser/session", base + "/v1/fortunes/daily"]);
+    assert.equal(actual.code, "connection_failed");
   }
 });
 
@@ -86,6 +91,12 @@ test("all 15 selected services build strict public request shapes", () => {
     if (body.parameters) assert.deepEqual(body.parameters, {});
     assert.equal(body.target_date, service.id === "yearly" ? "2027-01-01" : "2027-03-02");
   }
+});
+
+test("a raw fortune call cannot fall back to anonymous fetch", async () => {
+  let calls = 0;
+  await assert.rejects(rawRequestFortune(findService("daily"), {}, { fetchImpl: async()=>{calls+=1;} }), {code:"login_required",status:401});
+  assert.equal(calls, 0);
 });
 
 test("calculation mode never turns include_ai back on", () => {
@@ -152,7 +163,7 @@ test("hash uses exact UTF-8 JSON, including Korean characters", async () => {
   assert.equal(await sha256Body(body, webcrypto), createHash("sha256").update(body, "utf8").digest("hex"));
 });
 
-test("request sends only an anonymous HTTPS JSON request with its exact body digest", async () => {
+test("request sends owner-checked cookie JSON with CSRF and the exact body digest", async () => {
   let calls = 0;
   const payload = buildFortuneRequest(findService("daily"), values());
   const actual = await requestFortune(findService("daily"), payload, {
@@ -160,12 +171,14 @@ test("request sends only an anonymous HTTPS JSON request with its exact body dig
     fetchImpl: async (url, options) => {
       calls += 1;
       assert.equal(url, API_BASE_URL + "/v1/fortunes/daily");
-      assert.equal(options.credentials, "omit");
+      assert.equal(options.credentials, "include");
       assert.equal(options.cache, "no-store");
       assert.equal(options.referrerPolicy, "no-referrer");
       assert.equal(options.method, "POST");
       assert.equal(options.body, JSON.stringify(payload));
-      assert.deepEqual(Object.keys(options.headers).sort(), ["Content-Type", "x-amz-content-sha256"]);
+      assert.deepEqual(Object.keys(options.headers).sort(), ["Accept", "Content-Type", "X-Woonari-CSRF", "x-amz-content-sha256"]);
+      assert.equal(options.headers["X-Woonari-CSRF"], session.csrf_token);
+      assert.equal("Authorization" in options.headers, false);
       assert.equal(options.headers["x-amz-content-sha256"], createHash("sha256").update(options.body, "utf8").digest("hex"));
       return response(result);
     },
@@ -241,7 +254,7 @@ test("closing a request propagates user cancellation without a retry", async () 
       throw new DOMException("cancelled", "AbortError");
     },
   }), { name: "AbortError" });
-  assert.equal(calls, 1);
+  assert.equal(calls, 0);
 });
 
 class TextElement {

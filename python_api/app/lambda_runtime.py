@@ -27,7 +27,6 @@ def validate_lambda_context(settings: Settings, context, environment: Mapping[st
             settings.woonari_env != "production"
             or settings.woonari_db_backend != "mysql"
             or settings.ai_quota_backend != "dynamodb"
-            or settings.woonari_auth_enabled
             or not re.fullmatch(r"[0-9]{12}", account)
             or not re.fullmatch(r"[a-z]{2}(?:-[a-z]+)+-[0-9]+", region)
             or values.get("AWS_REGION") != region

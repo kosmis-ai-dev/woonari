@@ -3,7 +3,7 @@ import { SERVICE_GROUPS, SERVICES } from "./services.js";
 import MASCOT from "../images/mascot.png";
 import { createFortuneDialog } from "./fortune-form.js";
 import { createAuthUI } from "./auth-ui.js";
-import { startFrontend } from "./auth-api.js";
+import { createAuthClient, startFrontend } from "./auth-api.js";
 
 startFrontend(globalThis.location, mountMain);
 
@@ -141,11 +141,20 @@ function mountMain() {
   const toast = app.querySelector(".toast");
   const toastTitle = app.querySelector(".toast-title");
   const toastBody = app.querySelector(".toast-body");
-  const fortuneDialog = createFortuneDialog({ mascotUrl: MASCOT });
-  createAuthUI({
+  const client = createAuthClient();
+  let auth;
+  const fortuneDialog = createFortuneDialog({ mascotUrl: MASCOT, client,
+    onLogin: (trigger) => auth.open(trigger),
+    onSessionExpired: () => auth.expireSession(),
+    onVerifiedSession: (session) => auth.confirmSession(session),
+    onRegistrationRequired: () => globalThis.location.assign("/my-saju.html"),
+  });
+  auth = createAuthUI({
     container: app.querySelector("[data-auth-container]"),
     noticeElement: app.querySelector("[data-auth-notice]"),
+    client,
     onSessionChange(session) {
+      fortuneDialog.updateSession(session);
       if (session.authenticated && session.requires_birth_registration) {
         globalThis.location.replace("/my-saju.html");
       }

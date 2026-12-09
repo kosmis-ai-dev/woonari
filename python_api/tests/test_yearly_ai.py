@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi.testclient import TestClient
+from member_client import member_client
 
 from app.ai import interpretation_payload, validate_interpretation
 from app.annual_ai import METHOD
@@ -91,7 +91,7 @@ def test_all_annual_aliases_generate_ai_from_identical_context(path):
     fake = SimpleNamespace(name="test", model="fixture", interpret=AsyncMock(side_effect=response_for), close=AsyncMock())
     app = create_app(Settings(_env_file=None, api_key=None, openai_api_key=None, openai_model=""))
     app.dependency_overrides[get_interpreter] = lambda: fake
-    with TestClient(app) as client:
+    with member_client(app) as client:
         body = {"birth": BIRTH, "target_date": "2027-01-01", "include_ai": False}
         if "/un/" in path:
             body["parameters"] = {}

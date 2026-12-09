@@ -293,11 +293,43 @@ def upload_package(state):
     print("비공개 Lambda 패키지 업로드 완료", flush=True)
 
 
+def production_login_environment(settings, state):
+    """CR-041: activate only the explicitly selected, externally ready provider.
+
+    The readiness record is written by the deployment operator after callback
+    registration and outbound verification, never inferred from secret presence.
+    """
+    from app.auth_settings import AuthSettings, validate_production_auth
+
+    readiness = state.get("social_login", {})
+    if (not isinstance(readiness, dict) or readiness.get("providers") != ["naver"]
+            or readiness.get("callback_registered") is not True
+            or readiness.get("outbound_verified") is not True):
+        raise DeploymentError("네이버 운영 콜백 등록과 전용 외부 통신 검증을 먼저 완료하세요.")
+    auth = AuthSettings(
+        auth_public_base_url="https://" + DOMAIN,
+        naver_client_id=settings.naver_client_id,
+        naver_client_secret=settings.naver_client_secret,
+    )
+    try:
+        validate_production_auth(settings.model_copy(update={
+            "woonari_env": "production", "woonari_auth_enabled": True,
+        }), auth)
+    except RuntimeError:
+        raise DeploymentError("네이버 운영 Client ID·secret 설정을 확인하세요.") from None
+    return {
+        "WOONARI_AUTH_ENABLED": "true", "AUTH_PUBLIC_BASE_URL": auth.auth_public_base_url,
+        "NAVER_CLIENT_ID": auth.naver_client_id.get_secret_value(),
+        "NAVER_CLIENT_SECRET": auth.naver_client_secret.get_secret_value(),
+    }
+
+
 def lambda_environment(state):
     sys.path.insert(0, str(ROOT / "python_api"))
     from app.config import get_settings
 
     settings = get_settings()
+    login_values = production_login_environment(settings, state)
     if settings.api_key and settings.api_key.get_secret_value():
         raise DeploymentError("공개 프론트 연결에 사용할 서버 API 키 방식을 별도로 구성해야 합니다.")
     fields = (
@@ -316,7 +348,7 @@ def lambda_environment(state):
         raise DeploymentError("승인된 별도 AI 계정의 Bedrock 장기키 모드가 필요합니다.")
     values.update({
         "BEDROCK_REGION": REGION, "WOONARI_ENV": "production", "WOONARI_STATE_DIR": "/tmp/woonari",
-        "WOONARI_DB_CA_FILE": "/var/task/certs/rds-ca.pem", "WOONARI_AUTH_ENABLED": "false",
+        "WOONARI_DB_CA_FILE": "/var/task/certs/rds-ca.pem",
         "AUTH_PUBLIC_BASE_URL": "https://" + DOMAIN, "AI_QUOTA_BACKEND": "dynamodb",
         "AI_QUOTA_TABLE": QUOTA_TABLE, "AI_QUOTA_REGION": REGION,
         "AI_QUOTA_LEDGER_ID": state["quota_ledger_id"], "WOONARI_AWS_ACCOUNT_ID": state["account_id"],
@@ -324,6 +356,7 @@ def lambda_environment(state):
         "WOONARI_CORS_ORIGINS": json.dumps([
             "https://woonari.com", "https://www.woonari.com", "http://127.0.0.1:5178", "http://localhost:5178"], separators=(",", ":")),
     })
+    values.update(login_values)
     if sum(len(k.encode()) + len(v.encode()) for k, v in values.items()) > 4096:
         raise DeploymentError("Lambda 환경설정 4KB 한도를 초과합니다.")
     return {"Variables": values}
@@ -477,6 +510,9 @@ def deploy():
     state = read_state()
     if aws("sts", "get-caller-identity")["Account"] != state["account_id"]:
         raise DeploymentError("전용 AWS 계정이 일치하지 않습니다.")
+    # Fail before uploads or infrastructure writes while OAuth prerequisites
+    # are pending. A gated API must never be deployed with authentication off.
+    lambda_environment(state)
     ensure_certificate(state)
     ensure_network(state)
     ensure_role(state)

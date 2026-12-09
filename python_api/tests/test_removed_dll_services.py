@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi.testclient import TestClient
+from member_client import member_client
 
 from app import legacy_relationships
 from app.ai_quota import DailyAIQuota
@@ -42,7 +42,7 @@ def api(tmp_path_factory):
         Settings(_env_file=None, api_key=None, openai_api_key=None, openai_model=""),
         interpreter_factory=lambda _: fake, ai_quota=quota
     )
-    with TestClient(app) as client:
+    with member_client(app) as client:
         yield client, app.openapi(), fake
 
 

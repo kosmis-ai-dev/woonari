@@ -5,7 +5,7 @@ import re
 from copy import deepcopy
 
 import pytest
-from fastapi.testclient import TestClient
+from member_client import member_client
 
 from app.config import Settings
 from app.errors import DomainError
@@ -145,7 +145,7 @@ def test_openapi_has_no_implementation_text_or_response_components():
 
 def test_available_catalogs_contain_useful_inputs_and_no_internal_records():
     app = create_app(Settings(_env_file=None, api_key=None, openai_api_key=None, openai_model=""))
-    with TestClient(app) as client:
+    with member_client(app) as client:
         for path in ("/v1/fortunes", "/v1/un-services"):
             response = client.get(path)
             assert response.status_code == 200
@@ -169,7 +169,7 @@ def test_public_profile_parameter_name_preserves_the_calculation():
     baseline = analyze_service("loveunse-flower", ServiceRequest(**body))
     assert baseline.evidence
     app = create_app(Settings(_env_file=None, api_key=None, openai_api_key=None, openai_model=""))
-    with TestClient(app) as client:
+    with member_client(app) as client:
         body["parameters"] = {"birth_profile": "as_entered"}
         response = client.post("/v1/un/loveunse-flower", json=body)
         assert response.status_code == 200, response.text

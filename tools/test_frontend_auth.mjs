@@ -196,11 +196,113 @@ test("unavailable endpoints, invalid CSRF and timeouts never cause automatic ret
     calls += 1;
     return new Promise((_resolve, reject) => options.signal.addEventListener("abort", () => reject(new DOMException("cancelled", "AbortError")), { once: true }));
   } });
-  await assert.rejects(timeout.session(), { code: "auth_unavailable" });
+  await assert.rejects(timeout.session(), { code: "request_timeout" });
   assert.equal(calls, 2);
   const expired = createAuthClient({ cryptoImpl: webcrypto, fetchImpl: async () => response({}, 401) });
   assert.deepEqual(await expired.session(), anonymous);
   assert.equal((await expired.logout(CSRF)).logged_out, true);
+});
+
+test("reading and preview posts use fresh owner proof, cookies and the exact immutable JSON", async () => {
+  const birth = { year: 1990, month: 5, day: 17, hour: 14, minute: 30, calendar: "solar", leap_month: false, gender: "female" };
+  const reading = { content: "풀이", interpretation: null, result: { kind: "daily", calculations: [] } };
+  const calls = [];
+  const client = createAuthClient({ cryptoImpl: webcrypto, locks: { request: (_name, _options, work) => work() },
+    fetchImpl: async (url, options) => {
+      calls.push({ path: new URL(url).pathname, options });
+      if (url.endsWith("/session")) return response(member);
+      return response(url.endsWith("/preview") ? { calculated: true } : reading);
+    },
+  });
+  assert.deepEqual(await client.calculateSaju(birth, { serviceId: "daily", ownerId: "owner-a" }), { calculated: true });
+  const payload = { birth, target_date: "2027-01-01", include_ai: true };
+  assert.deepEqual(await client.fortune({ path: "/v1/fortunes/daily" }, payload, { ownerId: "owner-a" }), reading);
+  const posts = calls.filter(({ options }) => options.method === "POST");
+  assert.deepEqual(posts.map(({ path }) => path), ["/v1/saju/preview", "/v1/fortunes/daily"]);
+  assert.deepEqual(JSON.parse(posts[0].options.body), { service_id: "daily", birth });
+  assert.deepEqual(JSON.parse(posts[1].options.body), payload);
+  for (const { options } of posts) {
+    assert.equal(options.credentials, "include");
+    assert.equal(options.headers["X-Woonari-CSRF"], CSRF);
+    assert.equal(options.headers["x-amz-content-sha256"], createHash("sha256").update(options.body).digest("hex"));
+    assert.equal("Authorization" in options.headers, false);
+    assert.equal("ownerId" in JSON.parse(options.body), false);
+  }
+  assert.equal(calls.filter(({ path }) => path.endsWith("/session")).length, 4);
+});
+
+test("missing, expired or changed reading owners never send a computation", async () => {
+  for (const [sessionValue, ownerId, code] of [[member, undefined, "invalid_owner_context"], [anonymous, "owner-a", "unauthorized"], [member, "owner-b", "account_changed"]]) {
+    let posts = 0;
+    const client = createAuthClient({ cryptoImpl: webcrypto, fetchImpl: async (_url, options) => {
+      if (options.method === "POST") posts += 1;
+      return response(sessionValue);
+    } });
+    await assert.rejects(client.calculateSaju({}, { serviceId: "daily", ownerId }), { code });
+    await assert.rejects(client.fortune({ path: "/v1/fortunes/daily" }, {}, { ownerId }), { code });
+    assert.equal(posts, 0);
+  }
+});
+
+test("unauthorized, CSRF and uncertain reading posts are never replayed", async () => {
+  for (const failure of [401, 403, "transport"]) {
+    let posts = 0;
+    const client = createAuthClient({ cryptoImpl: webcrypto, fetchImpl: async (url) => {
+      if (url.endsWith("/session")) return response(member);
+      posts += 1;
+      if (failure === "transport") throw new TypeError("uncertain");
+      return response({ error: { code: failure === 401 ? "unauthorized" : "csrf_invalid" } }, failure);
+    } });
+    await assert.rejects(client.fortune({ path: "/v1/fortunes/daily" }, {}, { ownerId: "owner-a" }));
+    assert.equal(posts, 1);
+  }
+});
+
+test("model generation releases the session lock and discards results after logout", async () => {
+  let locked = false, loggedOut = false, release, started;
+  const modelStarted = new Promise((resolve) => { started = resolve; });
+  const modelResult = new Promise((resolve) => { release = resolve; });
+  const client = createAuthClient({ cryptoImpl: webcrypto,
+    locks: { request: async (_name, _options, work) => {
+      assert.equal(locked, false); locked = true;
+      try { return await work(); } finally { locked = false; }
+    } },
+    fetchImpl: async (url) => {
+      if (url.endsWith("/session")) return response(loggedOut ? anonymous : member);
+      if (url.endsWith("/logout")) { loggedOut = true; return response({ logged_out: true }); }
+      assert.equal(locked, false, "the long model request must not hold the refresh/logout lock");
+      started(); return modelResult;
+    },
+  });
+  const pending = client.fortune({ path: "/v1/fortunes/daily" }, {}, { ownerId: "owner-a" });
+  await modelStarted;
+  assert.deepEqual(await client.logout(CSRF), { logged_out: true });
+  release(response({ result: { kind: "daily" } }));
+  await assert.rejects(pending, { code: "unauthorized" });
+});
+
+test("a changed owner after generation cannot receive the old member's result", async () => {
+  let reads = 0, posts = 0;
+  const client = createAuthClient({ cryptoImpl: webcrypto, fetchImpl: async (url) => {
+    if (url.endsWith("/session")) return response(++reads === 1 ? member : { ...member, user: { id: "owner-b" } });
+    posts += 1; return response({ result: { kind: "daily" } });
+  } });
+  await assert.rejects(client.fortune({ path: "/v1/fortunes/daily" }, {}, { ownerId: "owner-a" }), { code: "account_changed" });
+  assert.equal(posts, 1);
+});
+
+test("closing during preflight prevents a late preview from being submitted", async () => {
+  let finish, posts = 0;
+  const waiting = new Promise((resolve) => { finish = resolve; });
+  const controller = new AbortController();
+  const client = createAuthClient({ cryptoImpl: webcrypto, fetchImpl: async (_url, options) => {
+    if (options.method === "POST") posts += 1;
+    return waiting;
+  } });
+  const pending = client.calculateSaju({}, { serviceId: "daily", ownerId: "owner-a", signal: controller.signal });
+  controller.abort(); finish(response(member));
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.equal(posts, 0);
 });
 
 class Element {
@@ -225,8 +327,44 @@ class Element {
   remove() { if (this.parent) this.parent.children = this.parent.children.filter((node) => node !== this); }
 }
 
-function setup({ client = {}, href = "http://localhost:5178/" } = {}) {
-  const document = { elements: [], createElement(tag) { return new Element(tag, this); } };
+class EventSurface {
+  constructor() { this.events = new Map(); }
+  addEventListener(name, handler) { this.events.set(name, [...(this.events.get(name) || []), handler]); }
+  removeEventListener(name, handler) { this.events.set(name, (this.events.get(name) || []).filter((item) => item !== handler)); }
+  async emit(name, event = {}) {
+    await Promise.all((this.events.get(name) || []).map((handler) => handler(event)));
+  }
+}
+
+function channelHub() {
+  const channels = new Set(), messages = [], pending = [];
+  return {
+    messages,
+    channels,
+    create(name) {
+      const channel = new EventSurface();
+      channel.name = name;
+      channel.closed = false;
+      channel.postMessage = (data) => {
+        assert.equal(channel.closed, false);
+        messages.push({ name, data });
+        for (const target of channels) if (target !== channel && target.name === name) {
+          pending.push(target.emit("message", { data }));
+        }
+      };
+      channel.close = () => { channel.closed = true; channels.delete(channel); };
+      channels.add(channel);
+      return channel;
+    },
+    async flush() { while (pending.length) await Promise.all(pending.splice(0)); },
+  };
+}
+
+function setup({ client = {}, href = "http://localhost:5178/", eventTarget = new EventSurface(),
+  channelFactory, onSessionChange } = {}) {
+  const document = Object.assign(new EventSurface(), {
+    elements: [], visibilityState: "visible", createElement(tag) { return new Element(tag, this); },
+  });
   document.body = document.createElement("body");
   const container = document.createElement("div");
   const notice = document.createElement("p");
@@ -236,9 +374,10 @@ function setup({ client = {}, href = "http://localhost:5178/" } = {}) {
     location: { href, origin: new URL(href).origin }, history: { replaceState: (...args) => historyCalls.push(args) },
     client: { session: async () => anonymous, providers: async () => readProviders(providerData()), logout: async () => ({ logged_out: true }), ...client },
     navigate: (url) => destinations.push(url),
+    eventTarget, channelFactory, onSessionChange,
   });
   const find = (className) => document.elements.find((element) => element.className?.split(" ").includes(className));
-  return { ui, document, notice, destinations, historyCalls, find,
+  return { ui, document, eventTarget, notice, destinations, historyCalls, find,
     provider: (id) => document.elements.find((element) => element.attributes["data-provider"] === id) };
 }
 
@@ -251,7 +390,7 @@ test("readiness chooser keeps all three unconfigured providers disabled and rest
     assert.equal(view.provider(id).disabled, true);
     assert.ok(view.provider(id).textContent.includes("준비 중"));
   }
-  assert.ok(view.find("auth-hint").textContent.includes("로그인 없이도"));
+  assert.ok(view.find("auth-hint").textContent.includes("로그인하면"));
   await view.find("dialog-close").emit("click");
   assert.equal(view.find("auth-dialog").open, false);
   assert.equal(view.document.activeElement, view.find("auth-login-button"));
@@ -309,7 +448,7 @@ test("success callback flag alone cannot fabricate login; authenticated session 
   }
 });
 
-test("cancelled login and missing API leave a usable chooser and anonymous fortune access", async () => {
+test("cancelled login and missing API leave a usable login chooser", async () => {
   const view = setup({ href: "https://woonari.com/?login=cancelled", client: { session: async () => { throw new AuthApiError("unavailable"); } } });
   await view.ui.ready;
   assert.equal(view.find("auth-login-button").hidden, false);
@@ -334,4 +473,167 @@ test("closing then reopening the chooser ignores stale provider responses", asyn
   resolveFirst(readProviders(providerData(true)));
   await opening;
   assert.equal(view.provider("kakao").disabled, true);
+});
+
+test("another tab's logout hides private views before revalidation and broadcasts only a change signal", async () => {
+  const hub = channelHub();
+  let checks = 0, finishCheck, privateView = "saved birth and reading", generations = 0;
+  const second = setup({ channelFactory: (name) => hub.create(name),
+    onSessionChange(value) { if (!value.authenticated || value.user.id !== member.user.id) privateView = null; },
+    client: {
+      session: async () => ++checks === 1 ? member : new Promise((resolve) => { finishCheck = resolve; }),
+      fortune: async () => { generations += 1; },
+    },
+  });
+  const first = setup({ channelFactory: (name) => hub.create(name), client: { session: async () => member } });
+  await Promise.all([first.ui.ready, second.ui.ready]);
+  await first.find("auth-logout-button").emit("click");
+  assert.equal(privateView, null);
+  assert.equal(second.find("auth-user-name").textContent, "");
+  assert.deepEqual(hub.messages, [{ name: "woonari-session-changes", data: "changed" }]);
+  finishCheck(anonymous);
+  await hub.flush();
+  assert.equal(checks, 2);
+  assert.equal(generations, 0);
+  first.ui.destroy(); second.ui.destroy();
+});
+
+test("a confirmed callback signals other tabs to replace the former owner, without rebroadcast loops", async () => {
+  const hub = channelHub(), changes = [];
+  const newOwner = { ...member, user: { id: "owner-b", nickname: "다른 회원" } };
+  let current = member;
+  const existing = setup({ channelFactory: (name) => hub.create(name),
+    client: { session: async () => current }, onSessionChange: (value) => changes.push(value) });
+  await existing.ui.ready;
+  current = newOwner;
+  const callback = setup({ href: "https://woonari.com/?login=success", channelFactory: (name) => hub.create(name),
+    client: { session: async () => current } });
+  await callback.ui.ready; await hub.flush();
+  assert.equal(changes[1].authenticated, false);
+  assert.equal(changes.at(-1).user.id, "owner-b");
+  assert.equal(existing.find("auth-user-name").textContent, "다른 회원님");
+  assert.deepEqual(hub.messages, [{ name: "woonari-session-changes", data: "changed" }]);
+  callback.ui.destroy(); existing.ui.destroy();
+
+  const unconfirmed = setup({ href: "https://woonari.com/?login=success", channelFactory: (name) => hub.create(name) });
+  await unconfirmed.ui.ready;
+  assert.equal(hub.messages.length, 1, "a callback flag without a confirmed member must not publish login");
+  unconfirmed.ui.destroy();
+});
+
+test("focus, visible and restored pages recheck the session while keeping the same owner's draft", async () => {
+  let checks = 0, notifications = 0, current = member, privateView = "draft", logoutProof;
+  const view = setup({ client: {
+    session: async () => { checks += 1; return current; },
+    logout: async (proof) => { logoutProof = proof; return { logged_out: true }; },
+  },
+    onSessionChange(value) {
+      notifications += 1;
+      if (!value.authenticated || value.user.id !== member.user.id) privateView = null;
+    } });
+  await view.ui.ready;
+  current = { ...member, csrf_token: "b".repeat(64), user: { ...member.user, nickname: "새 별명" } };
+  await view.eventTarget.emit("focus");
+  assert.equal(view.find("auth-user-name").textContent, "새 별명님");
+  await view.eventTarget.emit("pageshow", { persisted: true });
+  view.document.visibilityState = "hidden";
+  await view.document.emit("visibilitychange");
+  assert.equal(checks, 3);
+  view.document.visibilityState = "visible";
+  await view.document.emit("visibilitychange");
+  assert.equal(checks, 4);
+  assert.equal(notifications, 1, "an unchanged member must not reset the member-page editor");
+  assert.equal(privateView, "draft");
+  current = { ...current, user: { id: "owner-b", nickname: "다른 회원" } };
+  await view.eventTarget.emit("focus");
+  assert.equal(privateView, null);
+  assert.equal(notifications, 2);
+  assert.equal(view.find("auth-user-name").textContent, "다른 회원님");
+  await view.find("auth-logout-button").emit("click");
+  assert.equal(logoutProof, "b".repeat(64), "background verification updates the current CSRF proof");
+  view.ui.destroy();
+});
+
+test("an unavailable session check hides private state without claiming logout or retrying generation", async () => {
+  let checks = 0, privateView = "reading", generations = 0;
+  const view = setup({ client: {
+    session: async () => { if (++checks > 1) throw new TypeError("private transport details"); return member; },
+    fortune: async () => { generations += 1; },
+  }, onSessionChange(value) { if (!value.authenticated) privateView = null; } });
+  await view.ui.ready;
+  await view.eventTarget.emit("focus");
+  assert.equal(privateView, null);
+  assert.equal(view.find("auth-user-name").textContent, "");
+  assert.ok(view.notice.textContent.includes("로그인 상태를 확인하지 못했어요"));
+  assert.ok(!view.notice.textContent.includes("로그아웃"));
+  assert.ok(!view.notice.textContent.includes("private transport details"));
+  assert.equal(checks, 2);
+  assert.equal(generations, 0);
+  view.ui.destroy();
+});
+
+test("session-change signals invalidate old checks, and unknown channel data is ignored", async () => {
+  const hub = channelHub(), changes = [];
+  let checks = 0, oldCheck, newCheck;
+  const view = setup({ channelFactory: (name) => hub.create(name), onSessionChange: (value) => changes.push(value),
+    client: { session: async () => {
+      checks += 1;
+      if (checks === 1) return member;
+      return new Promise((resolve) => { if (checks === 2) oldCheck = resolve; else newCheck = resolve; });
+    } } });
+  await view.ui.ready;
+  const checking = view.eventTarget.emit("focus");
+  await Promise.resolve();
+  const channel = [...hub.channels][0];
+  await channel.emit("message", { data: { authenticated: true, user: member.user } });
+  assert.equal(checks, 2);
+  const changing = channel.emit("message", { data: "changed" });
+  await Promise.resolve();
+  assert.equal(changes.at(-1).authenticated, false);
+  newCheck(anonymous);
+  await changing;
+  oldCheck(member);
+  await checking;
+  assert.equal(changes.at(-1).authenticated, false);
+  assert.equal(view.find("auth-user-name").textContent, "");
+  view.ui.destroy();
+});
+
+test("confirmed session proof overrides an older background check, and destruction removes listeners", async () => {
+  const hub = channelHub();
+  let checks = 0, finish, signal;
+  const view = setup({ channelFactory: (name) => hub.create(name), client: { session: async (options) => {
+    checks += 1;
+    if (checks === 1) return member;
+    signal = options.signal;
+    return new Promise((resolve) => { finish = resolve; });
+  } } });
+  await view.ui.ready;
+  const checking = view.eventTarget.emit("focus");
+  await Promise.resolve();
+  const newOwner = { ...member, user: { id: "owner-b", nickname: "새 회원" } };
+  view.ui.confirmSession(newOwner);
+  assert.equal(signal.aborted, true);
+  finish(member); await checking;
+  assert.equal(view.find("auth-user-name").textContent, "새 회원님");
+  const channel = [...hub.channels][0];
+  view.ui.destroy();
+  await view.eventTarget.emit("focus");
+  await view.eventTarget.emit("pageshow");
+  await view.document.emit("visibilitychange");
+  await channel.emit("message", { data: "changed" });
+  assert.equal(checks, 2);
+  assert.equal(channel.closed, true);
+  assert.equal(hub.channels.size, 0);
+});
+
+test("a browser without BroadcastChannel still clears stale private state on return", async () => {
+  let current = member, privateView = "reading";
+  const view = setup({ channelFactory() { throw new Error("BroadcastChannel is unavailable"); },
+    client: { session: async () => current }, onSessionChange(value) { if (!value.authenticated) privateView = null; } });
+  await view.ui.ready;
+  current = anonymous;
+  await view.eventTarget.emit("pageshow");
+  assert.equal(privateView, null);
+  view.ui.destroy();
 });

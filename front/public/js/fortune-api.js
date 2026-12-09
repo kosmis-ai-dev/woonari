@@ -23,7 +23,7 @@ export class FortuneApiError extends Error {
 
 function publicError(response, data) {
   const code = typeof data?.error?.code === "string" ? data.error.code : "request_failed";
-  if (code === "ai_jargon_detected") {
+  if (code === "ai_jargon_detected" || code === "ai_repetitive_response") {
     return new FortuneApiError("편하게 읽을 수 있는 풀이를 완성하지 못했어요. 잠시 후 다시 요청해 주세요.", code, response.status);
   }
   if (code === "ai_daily_limit_reached") {
@@ -46,8 +46,14 @@ function publicError(response, data) {
       response.status,
     );
   }
-  if (response.status === 401 || response.status === 403) {
-    return new FortuneApiError("현재 풀이를 요청할 수 없습니다. 잠시 후 다시 이용해 주세요.", code, response.status);
+  if (response.status === 401) {
+    return new FortuneApiError("운세를 보려면 로그인해 주세요. 로그인 후 다시 요청할 수 있어요.", code, 401);
+  }
+  if (response.status === 403) {
+    return new FortuneApiError("로그인 상태를 다시 확인한 뒤 운세 버튼을 눌러 주세요.", code, 403);
+  }
+  if (code === "login_unavailable") {
+    return new FortuneApiError("로그인 서비스를 준비하고 있어요. 잠시 후 다시 이용해 주세요.", code, response.status);
   }
   return new FortuneApiError(
     response.status === 404
@@ -69,57 +75,37 @@ export async function sha256Body(body, cryptoImpl = globalThis.crypto) {
 
 export async function requestFortune(service, payload, {
   signal,
-  fetchImpl = globalThis.fetch,
-  cryptoImpl = globalThis.crypto,
+  authenticatedRequest,
   timeoutMs = REQUEST_TIMEOUT_MS,
 } = {}) {
   if (!ALLOWED_PATHS.has(service?.path)) {
     throw new FortuneApiError("선택한 운세를 다시 확인해 주세요.", "unknown_service");
   }
-  const body = JSON.stringify(payload);
-  // CloudFront signs the request to Lambda; this is a public integrity digest,
-  // never an API key. Hash exactly the UTF-8 body supplied to fetch below.
-  const digest = await sha256Body(body, cryptoImpl);
-  const controller = new AbortController();
-  let timedOut = false;
-  const cancel = () => controller.abort();
-  if (signal?.aborted) cancel();
-  signal?.addEventListener("abort", cancel, { once: true });
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeoutMs);
+  if (typeof authenticatedRequest !== "function") {
+    throw new FortuneApiError("운세를 보려면 로그인해 주세요.", "login_required", 401);
+  }
+  if (signal?.aborted) throw new DOMException("요청을 닫았습니다.", "AbortError");
   try {
-    const response = await fetchImpl(API_BASE_URL + service.path, {
-      method: "POST",
-      mode: "cors",
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      cache: "no-store",
-      headers: { "Content-Type": "application/json", "x-amz-content-sha256": digest },
-      body,
-      signal: controller.signal,
-    });
-    let data;
-    try {
-      data = await response.json();
-    } catch {
-      throw new FortuneApiError("응답을 읽지 못했어요. 잠시 후 다시 시도해 주세요.", "invalid_response", response.status);
-    }
-    if (!response.ok) throw publicError(response, data);
+    // CR-041: only the owner-checked cookie/CSRF transport may submit a reading.
+    // It hashes the exact UTF-8 JSON and never replays this model request.
+    const data = await authenticatedRequest(service.path, payload, { signal, timeoutMs });
+    if (signal?.aborted) throw new DOMException("요청을 닫았습니다.", "AbortError");
     if (!data || typeof data !== "object" || !data.result || typeof data.result !== "object") {
       throw new FortuneApiError("풀이 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.", "invalid_response");
     }
     return data;
   } catch (error) {
-    if (timedOut) {
+    if (signal?.aborted || error?.name === "AbortError") throw new DOMException("요청을 닫았습니다.", "AbortError");
+    if (error?.code === "request_timeout") {
       throw new FortuneApiError("풀이 응답이 늦어지고 있어요. 잠시 후 다시 확인해 주세요.", "request_timeout");
     }
-    if (controller.signal.aborted) throw new DOMException("요청을 닫았습니다.", "AbortError");
     if (error instanceof FortuneApiError) throw error;
+    if (error?.code === "account_changed") {
+      throw new FortuneApiError("로그인한 회원이 바뀌었어요. 다시 확인해 주세요.", "account_changed", 409);
+    }
+    if (error?.status) throw publicError({ status: error.status }, {
+      error: { code: error.code, message: error.status === 422 ? error.message : undefined },
+    });
     throw new FortuneApiError("연결이 원활하지 않아요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.", "connection_failed");
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", cancel);
   }
 }

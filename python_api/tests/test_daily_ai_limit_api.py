@@ -7,7 +7,7 @@ key, AWS transport or real model is used, including when the allowance is spent.
 import json
 from datetime import UTC, datetime
 
-from fastapi.testclient import TestClient
+from member_client import member_client
 
 from app.ai_quota import DailyAIQuota
 from app.bedrock import TOOL_NAME, BedrockInterpreter
@@ -71,7 +71,7 @@ def request(*, include_ai=True):
 def test_aliases_and_additional_services_share_limit_across_app_restart(tmp_path):
     transport = SimulatedConverse()
     first_quota = quota_at(tmp_path)
-    with TestClient(application(first_quota, transport)) as client:
+    with member_client(application(first_quota, transport)) as client:
         initial = client.get("/v1/ai-usage")
         assert initial.status_code == 200
         assert initial.json()["used"] == 0 and initial.json()["remaining"] == 2
@@ -82,7 +82,7 @@ def test_aliases_and_additional_services_share_limit_across_app_restart(tmp_path
         assert client.get("/v1/ai-usage").json()["used"] == 1
 
     # A fresh app/interpreter/quota object must retain the same day's allowance.
-    with TestClient(application(quota_at(tmp_path), transport)) as client:
+    with member_client(application(quota_at(tmp_path), transport)) as client:
         # Changing the requested fortune date cannot open another daily budget.
         response = client.post("/v1/un/todayluck", json={
             **request(), "target_date": "2001-11-19", "parameters": {},
@@ -101,7 +101,7 @@ def test_aliases_and_additional_services_share_limit_across_app_restart(tmp_path
 def test_calculation_invalid_and_unready_requests_do_not_consume_allowance(tmp_path):
     transport = SimulatedConverse()
     quota = quota_at(tmp_path)
-    with TestClient(application(quota, transport)) as client:
+    with member_client(application(quota, transport)) as client:
         assert client.post("/v1/fortunes/daily", json=request(include_ai=False)).status_code == 200
         invalid = client.post("/v1/fortunes/daily", json={**request(), "target_date": "not-a-date"})
         assert invalid.status_code == 422
@@ -126,7 +126,7 @@ def test_calculation_invalid_and_unready_requests_do_not_consume_allowance(tmp_p
 def test_failed_upstream_attempts_are_not_refunded(tmp_path):
     transport = SimulatedConverse(fail=True)
     quota = quota_at(tmp_path)
-    with TestClient(application(quota, transport)) as client:
+    with member_client(application(quota, transport)) as client:
         for path in ("/v1/fortunes/daily", "/v1/un/analysisluck"):
             failure = client.post(path, json=request())
             assert failure.status_code == 502
@@ -142,7 +142,7 @@ def test_usage_endpoint_requires_api_auth_and_never_consumes_a_call(tmp_path):
     transport = SimulatedConverse()
     quota = quota_at(tmp_path)
     api_key = "test-api-key-not-an-aws-key"
-    with TestClient(application(quota, transport, api_key=api_key)) as client:
+    with member_client(application(quota, transport, api_key=api_key)) as client:
         unauthorized = client.get("/v1/ai-usage")
         assert unauthorized.status_code == 401
         response = client.get("/v1/ai-usage", headers={"X-API-Key": api_key})
@@ -156,7 +156,7 @@ def test_usage_endpoint_requires_api_auth_and_never_consumes_a_call(tmp_path):
 def test_yearly_aliases_share_persistent_daily_limit(tmp_path):
     transport = SimulatedConverse()
     quota = quota_at(tmp_path)
-    with TestClient(application(quota, transport)) as client:
+    with member_client(application(quota, transport)) as client:
         body = {**request(), "target_date": "2027-01-01"}
         first = client.post("/v1/fortunes/yearly", json=body)
         assert first.status_code == 200, first.text

@@ -121,8 +121,10 @@ def auth_settings_from_python(settings: Settings) -> AuthSettings:
 def validate_production_auth(settings: Settings, auth: AuthSettings) -> None:
     if settings.woonari_env != "production" or not settings.woonari_auth_enabled:
         return
-    if not all(auth.configured(provider) for provider in SocialProvider):
-        raise RuntimeError("운영 소셜 로그인에는 세 제공자의 Client ID와 Client secret 설정이 모두 필요합니다.")
+    if any(bool(auth.credentials(provider)[0]) != bool(auth.credentials(provider)[1]) for provider in SocialProvider):
+        raise RuntimeError("운영 소셜 로그인 제공자의 Client ID와 Client secret은 함께 설정해야 합니다.")
+    if not any(auth.configured(provider) for provider in SocialProvider):
+        raise RuntimeError("운영 소셜 로그인에는 최소 한 제공자의 Client ID와 Client secret 설정이 필요합니다.")
     parsed = urlsplit(auth.auth_public_base_url)
     host = (parsed.hostname or "").lower().rstrip(".")
     local = host in {"localhost", "localhost.localdomain"} or host.endswith(".localhost")

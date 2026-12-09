@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi.testclient import TestClient
+from member_client import member_client
 from test_public_api import assert_public_payload
 from test_source_archive import Connection, spec
 
@@ -114,7 +114,7 @@ def api_with_sources(tmp_path_factory):
     with pytest.MonkeyPatch.context() as monkeypatch:
         synthetic_sources(monkeypatch)
         app, fake = build_api(tmp_path_factory.mktemp("service-offering-api"))
-        with TestClient(app) as client:
+        with member_client(app) as client:
             yield client, app.openapi(), fake
 
 

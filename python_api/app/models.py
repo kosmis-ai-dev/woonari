@@ -101,6 +101,12 @@ class SajuRequest(Model):
     )
 
 
+class SajuPreviewRequest(Model):
+    model_config = ConfigDict(title="운세 생성 전 만세력 미리보기")
+    service_id: str = Field(strict=True, min_length=1, max_length=128, description="운세 종류 또는 콘텐츠 ID입니다. 선택한 운세와 같은 사주 계산 기준을 적용합니다.")
+    birth: Birth = Field(title="사주 입력", description="운세를 확인할 사람의 생년월일시·성별·달력·윤달 정보입니다.")
+
+
 class FortuneKind(StrEnum):
     daily = "daily"
     weekly = "weekly"

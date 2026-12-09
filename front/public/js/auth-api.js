@@ -1,5 +1,6 @@
 /** CR-032 / T-053: browser sessions use HttpOnly cookies, never JavaScript tokens. */
-import { API_BASE_URL, sha256Body } from "./fortune-api.js";
+import { API_BASE_URL, FortuneApiError, REQUEST_TIMEOUT_MS, requestFortune, sha256Body } from "./fortune-api.js";
+import { SERVICES } from "./services.js";
 
 export const LOGIN_PROVIDERS = Object.freeze([
   Object.freeze({ provider: "kakao", name: "카카오", symbol: "K" }),
@@ -12,6 +13,7 @@ const FRONTEND_ORIGINS = new Set([
 ]);
 const CSRF_PATTERN = /^[a-f0-9]{64}$/;
 const PROFILE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CALCULATION_PATHS = new Set([...SERVICES.map((service) => service.path), "/v1/saju/preview"]);
 let refreshFlight;
 let mutationQueue = Promise.resolve();
 
@@ -112,12 +114,14 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
     return result;
   }
 
-  async function request(path, { method = "GET", csrf, payload, signal } = {}) {
+  async function request(path, { method = "GET", csrf, payload, signal, requestTimeoutMs = timeoutMs } = {}) {
+    if (signal?.aborted) throw new DOMException("요청을 닫았습니다.", "AbortError");
     const controller = new AbortController();
+    let timedOut = false;
     const cancel = () => controller.abort();
     if (signal?.aborted) cancel();
     signal?.addEventListener("abort", cancel, { once: true });
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => { timedOut = true; controller.abort(); }, requestTimeoutMs);
     try {
       const headers = { Accept: "application/json" };
       const body = ["POST", "PUT", "PATCH"].includes(method) ? JSON.stringify(payload ?? {}) : undefined;
@@ -127,6 +131,7 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
         headers["X-Woonari-CSRF"] = csrf;
         headers["x-amz-content-sha256"] = await sha256Body(body, cryptoImpl);
       }
+      if (signal?.aborted) throw new DOMException("요청을 닫았습니다.", "AbortError");
       const response = await fetchImpl(API_BASE_URL + path, {
         method, credentials: "include", mode: "cors", cache: "no-store", referrerPolicy: "no-referrer",
         headers, ...(body ? { body } : {}), signal: controller.signal,
@@ -144,7 +149,8 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
       return result;
     } catch (error) {
       if (signal?.aborted) throw new DOMException("로그인 확인을 닫았습니다.", "AbortError");
-      if (error instanceof AuthApiError) throw error;
+      if (timedOut) throw new AuthApiError("응답 시간이 지났어요. 잠시 후 다시 확인해 주세요.", "request_timeout", 504);
+      if (error instanceof AuthApiError || error instanceof FortuneApiError) throw error;
       throw new AuthApiError("로그인 서버에 연결하지 못했어요. 잠시 후 다시 확인해 주세요.", "auth_unavailable");
     } finally {
       clearTimeout(timer);
@@ -241,6 +247,34 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
     return `/v1/auth/browser/me/profiles/${id}`;
   }
 
+  async function calculationRequest(path, payload, { ownerId, signal, timeoutMs: calculationTimeout = timeoutMs } = {}) {
+    if (!CALCULATION_PATHS.has(path)) throw new AuthApiError("선택한 운세를 다시 확인해 주세요.", "unknown_service");
+    if (typeof ownerId !== "string" || !ownerId) throw new AuthApiError("로그인 후 운세를 선택해 주세요.", "invalid_owner_context", 401);
+    // Freeze the input before waiting for another tab's refresh; the preview
+    // and model request must not pick up later edits to the caller's object.
+    const snapshot = JSON.parse(JSON.stringify(payload));
+    const proof = await withSessionLock(async () => {
+      if (signal?.aborted) throw new DOMException("요청을 닫았습니다.", "AbortError");
+      let current = await rawSession({ signal });
+      if (!current.authenticated && current.refresh_available) {
+        if (typeof locks?.request !== "function") throw new AuthApiError("안전한 확인을 위해 다시 로그인해 주세요.", "auth_refresh_unavailable", 401);
+        current = await recoverUnlocked();
+      }
+      if (!current.authenticated) throw new AuthApiError("운세를 보려면 로그인해 주세요.", "unauthorized", 401);
+      sameOwner(current, ownerId); lastSession = current;
+      return current.csrf_token;
+    });
+    if (signal?.aborted) throw new DOMException("요청을 닫았습니다.", "AbortError");
+    // Do not hold the refresh/logout lock while Bedrock is generating prose.
+    // A rejected, timed-out or interrupted POST is never automatically replayed.
+    const result = await request(path, { method: "POST", payload: snapshot, csrf: proof, signal,
+      requestTimeoutMs: Math.min(REQUEST_TIMEOUT_MS, Math.max(1, calculationTimeout)) });
+    const current = await session({ signal });
+    if (!current.authenticated) throw new AuthApiError("로그인 상태가 바뀌었어요. 다시 로그인해 주세요.", "unauthorized", 401);
+    sameOwner(current, ownerId);
+    return result;
+  }
+
   return {
     async providers(options) { return readProviders(await request("/v1/auth/browser/providers", options)); },
     session,
@@ -270,5 +304,13 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
       return memberRequest(profilePath(id), { ...options, method: "PUT", payload: profile });
     },
     getProfileSaju(id, options) { return memberRequest(`${profilePath(id)}/saju`, options); },
+    calculateSaju(birth, { serviceId, ...options } = {}) {
+      if (!SERVICES.some((service) => service.id === serviceId)) throw new AuthApiError("선택한 운세를 다시 확인해 주세요.", "unknown_service");
+      return calculationRequest("/v1/saju/preview", { service_id: serviceId, birth }, options);
+    },
+    fortune(service, payload, { ownerId, signal, timeoutMs: readingTimeout = REQUEST_TIMEOUT_MS } = {}) {
+      return requestFortune(service, payload, { signal, timeoutMs: readingTimeout,
+        authenticatedRequest: (path, body, options) => calculationRequest(path, body, { ...options, ownerId }) });
+    },
   };
 }

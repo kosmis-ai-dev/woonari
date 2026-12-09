@@ -131,7 +131,7 @@ def test_invalid_inputs_are_safe_domain_errors(parameters):
 
 
 def test_combination_public_route_marks_calculation_only_and_never_calls_ai():
-    from fastapi.testclient import TestClient
+    from member_client import member_client
 
     from app.config import Settings
     from app.main import create_app
@@ -146,7 +146,7 @@ def test_combination_public_route_marks_calculation_only_and_never_calls_ai():
     application = create_app(Settings(_env_file=None, api_key=None), interpreter_factory=lambda _: NoAI())
     payload = {"birth": BIRTH.model_dump(mode="json"), "target_date": "2026-11-18", "include_ai": False,
                "parameters": {"mode": "combine", "select_num": list(range(1, 8))}}
-    with TestClient(application) as client:
+    with member_client(application) as client:
         response = client.post("/v1/un/interlife-lotto-1", json=payload)
         assert response.status_code == 200
         assert response.json()["result"]["service_id"] == "interlife-lotto-1"

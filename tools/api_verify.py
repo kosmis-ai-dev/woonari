@@ -1,7 +1,7 @@
-"""CR-028 / T-048·T-049, CR-038 / T-064: verify public HTTPS without implicit AI.
+"""CR-041 / T-067: verify public HTTPS and anonymous calculation rejection.
 
 No credentials, birth values, response prose or upstream errors are printed or
-saved. The optional AI request is sent at most once, without automatic retries.
+saved. This tool never sends authenticated requests or invokes an AI model.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import socket
 import ssl
 import subprocess
 from collections import Counter
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import certifi
@@ -40,9 +40,25 @@ PATHS = (
     "/v1/un/studentluck", "/v1/un/humanorganizationmanagement",
 )
 YEARLY_PATH = "/v1/fortunes/yearly"
-PUBLIC_AUTH_READINESS_PATHS = frozenset({
-    "/v1/auth/browser/providers", "/v1/auth/browser/session",
-})
+AUTH_SURFACE = {
+    "/v1/auth/providers": frozenset({"get"}),
+    "/v1/auth/me": frozenset({"get"}),
+    "/v1/auth/refresh": frozenset({"post"}),
+    "/v1/auth/logout": frozenset({"post"}),
+    "/v1/auth/me/birth": frozenset({"get", "put", "patch"}),
+    **{f"/v1/auth/{provider}/{action}": frozenset({"get"})
+       for provider in ("kakao", "google", "naver") for action in ("authorize", "login", "callback")},
+    "/v1/auth/browser/providers": frozenset({"get"}),
+    "/v1/auth/browser/session": frozenset({"get"}),
+    "/v1/auth/browser/{provider}/login": frozenset({"get"}),
+    "/v1/auth/browser/logout": frozenset({"post"}),
+    "/v1/auth/browser/refresh": frozenset({"post"}),
+    "/v1/auth/browser/me/birth": frozenset({"get", "put", "patch"}),
+    "/v1/auth/browser/me/saju": frozenset({"get"}),
+    "/v1/auth/browser/me/profiles": frozenset({"get", "post"}),
+    "/v1/auth/browser/me/profiles/{profile_id}": frozenset({"get", "put"}),
+    "/v1/auth/browser/me/profiles/{profile_id}/saju": frozenset({"get"})
+}
 MAX_JSON_BYTES = 8 * 1024 * 1024
 
 
@@ -182,7 +198,12 @@ def _request(client, method, url, *, payload=None, headers=None):
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
         outgoing.update({"Content-Type": "application/json", "x-amz-content-sha256": hashlib.sha256(body).hexdigest()})
     try:
-        response = client.request(method, url, content=body, headers=outgoing)
+        request = client.build_request(method, url, content=body, headers=outgoing)
+        # Verification stays anonymous even if an in-process caller accidentally
+        # supplied a client with default cookies, headers or HTTP authentication.
+        for name in ("authorization", "cookie", "x-api-key", "x-woonari-csrf"):
+            request.headers.pop(name, None)
+        response = client.send(request, auth=None, follow_redirects=False)
     except httpx.HTTPError:
         return None, {}, None
     data = None
@@ -254,47 +275,48 @@ def _quota(value):
     return result
 
 
-def _public_result(value, *, ai=False):
-    if (
-        not isinstance(value, dict) or set(value) - {"content", "interpretation", "result"}
-        or not isinstance(value.get("result"), dict) or not value["result"]
-    ):
-        return False
-    result = value["result"]
-    if (
-        not isinstance(result.get("kind"), str) or not result["kind"].strip()
-        or not isinstance(result.get("calculations"), list)
-        or not isinstance(result.get("scores"), list)
-    ):
-        return False
-    try:
-        for key in ("target_date", "period_start", "period_end"):
-            if date.fromisoformat(result[key]).isoformat() != result[key]:
-                return False
-    except (KeyError, ValueError, TypeError):
-        return False
-    if not ai:
-        return value.get("content") is None and value.get("interpretation") is None
-    interpretation = value.get("interpretation")
-    return (
-        isinstance(value.get("content"), str) and bool(value["content"].strip())
-        and isinstance(interpretation, dict)
-        and isinstance(interpretation.get("summary"), str) and bool(interpretation["summary"].strip())
-        and isinstance(interpretation.get("sections"), list) and bool(interpretation["sections"])
-        and all(isinstance(item, dict) and isinstance(item.get("text"), str) and item["text"].strip()
-                for item in interpretation["sections"])
-        and value["result"].get("kind") == "yearly"
-        and value["result"].get("target_date") == "2027-01-01"
+def _auth_surface(document):
+    paths = document.get("paths", {}) if isinstance(document, dict) else {}
+    actual = {path: operations for path, operations in paths.items()
+              if path == "/v1/auth" or path.startswith("/v1/auth/")}
+    return set(actual) == set(AUTH_SURFACE) and all(
+        isinstance(actual[path], dict) and set(actual[path]) == methods
+        and all(isinstance(actual[path][method], dict) for method in methods)
+        for path, methods in AUTH_SURFACE.items()
     )
 
 
+def _naver_only(value):
+    items = value.get("items") if isinstance(value, dict) else None
+    if not isinstance(items, list) or len(items) != 3:
+        return False
+    providers = {item.get("provider"): item for item in items
+                 if isinstance(item, dict) and isinstance(item.get("provider"), str)}
+    return set(providers) == {"kakao", "google", "naver"} and all(
+        set(item) == {"provider", "name", "configured", "login_path"}
+        and item["configured"] is (provider == "naver")
+        and item["login_path"] == f"/v1/auth/browser/{provider}/login"
+        and isinstance(item["name"], str) and bool(item["name"].strip())
+        for provider, item in providers.items()
+    )
+
+
+def _anonymous_denied(status, headers, data):
+    return (status == 401 and headers.get("cache-control") == "no-store"
+            and headers.get("www-authenticate") == "Bearer" and isinstance(data, dict)
+            and set(data) == {"error"} and isinstance(data["error"], dict)
+            and data["error"].get("code") == "unauthorized")
+
+
 def run_verification(client, function_url, *, ai=False):
+    if ai:
+        raise RuntimeError("AI 검증은 로그인한 운세 화면에서 진행하세요. 익명 검증 도구는 모델을 호출하지 않습니다.")
     validate_function_url(function_url)
     checks = []
     report = {
-        "change": "CR-028", "checked_at": datetime.now(UTC).isoformat(), "base_url": BASE_URL,
+        "change": "CR-041", "checked_at": datetime.now(UTC).isoformat(), "base_url": BASE_URL,
         "checks": checks, "calculation_requests": 0,
-        "ai": {"requested": ai, "requests": 0, "content_characters": 0, "interpretation_characters": 0},
+        "ai": {"requested": False, "requests": 0}
     }
 
     def record(name, status, valid):
@@ -306,26 +328,26 @@ def run_verification(client, function_url, *, ai=False):
     status, _, document = _request(client, "GET", BASE_URL + "/openapi.json")
     schema_valid = status == 200 and isinstance(document, dict) and isinstance(document.get("paths"), dict)
     record("openapi", status, schema_valid)
-    # Disabled member login keeps only the two CR-032 public readiness GETs.
-    # Do not accept a missing legacy surface or any extra/private auth method.
-    auth_paths = {
-        path for path in document["paths"] if path == "/v1/auth" or path.startswith("/v1/auth/")
-    } if schema_valid else set()
-    record("member_routes_disabled", status, schema_valid and auth_paths == PUBLIC_AUTH_READINESS_PATHS
-           and all(isinstance(document["paths"][path], dict) and set(document["paths"][path]) == {"get"}
-                   and isinstance(document["paths"][path]["get"], dict) for path in auth_paths))
+    record("member_routes_enabled", status, schema_valid and _auth_surface(document))
+    status, headers, data = _request(client, "GET", BASE_URL + "/v1/auth/browser/providers")
+    record("naver_only_ready", status, status == 200 and _naver_only(data) and headers.get("cache-control") == "no-store")
+    status, headers, data = _request(client, "GET", BASE_URL + "/v1/auth/browser/session", headers={"Origin": ORIGIN})
+    record("anonymous_session", status, status == 200 and data == {
+        "authenticated": False, "user": None, "csrf_token": None,
+        "refresh_available": False, "requires_birth_registration": False
+    } and headers.get("cache-control") == "no-store")
     status, _, data = _request(client, "GET", BASE_URL + "/v1/ai-usage")
     report["quota_before"] = _quota(data) if status == 200 else None
     record("quota_before", status, report["quota_before"] is not None)
     status, headers, _ = _request(client, "OPTIONS", BASE_URL + PATHS[0], headers={
         "Origin": ORIGIN, "Access-Control-Request-Method": "POST",
-        "Access-Control-Request-Headers": "content-type,x-amz-content-sha256",
+        "Access-Control-Request-Headers": "content-type,x-amz-content-sha256,x-woonari-csrf"
     })
     allowed_headers = {part.strip().lower() for part in headers.get("access-control-allow-headers", "").split(",")}
     allowed_methods = {part.strip().upper() for part in headers.get("access-control-allow-methods", "").split(",")}
     record("cors_preflight", status, status in {200, 204} and headers.get("access-control-allow-origin") == ORIGIN
-           and {"content-type", "x-amz-content-sha256"} <= allowed_headers and "POST" in allowed_methods
-           and headers.get("access-control-allow-credentials") == "true")
+           and {"content-type", "x-amz-content-sha256", "x-woonari-csrf"} <= allowed_headers
+           and "POST" in allowed_methods and headers.get("access-control-allow-credentials") == "true")
     status, _, _ = _request(client, "GET", function_url + "health")
     record("unsigned_function_url_denied", status, status == 403)
 
@@ -339,34 +361,26 @@ def run_verification(client, function_url, *, ai=False):
             record(path, None, False)
             continue
         report["calculation_requests"] += 1
-        status, _, data = _request(client, "POST", BASE_URL + path, payload=examples[path])
-        record(path, status, status == 200 and _public_result(data))
-
-    if ai:
-        ready = all(item["ok"] for item in checks) and report["quota_before"]["remaining"] > 0
-        if ready:
-            payload = copy.deepcopy(examples[YEARLY_PATH])
-            payload.update({"include_ai": True, "target_date": "2027-01-01"})
-            report["ai"]["requests"] = 1
-            status, _, data = _request(client, "POST", BASE_URL + YEARLY_PATH, payload=payload)
-            valid = status == 200 and _public_result(data, ai=True)
-            if valid:
-                interpretation = data["interpretation"]
-                prose = [interpretation["summary"], *(item["text"] for item in interpretation["sections"])]
-                advice = interpretation.get("practical_advice", [])
-                prose.extend(item for item in advice if isinstance(item, str))
-                report["ai"].update({
-                    "content_characters": len(data["content"]),
-                    "interpretation_characters": sum(map(len, prose)),
-                    "section_count": len(interpretation["sections"]),
-                })
-            record("annual_2027_ai", status, valid)
-        else:
-            record("annual_2027_ai_skipped", None, False)
+        status, headers, data = _request(client, "POST", BASE_URL + path, payload=examples[path], headers={"Origin": ORIGIN})
+        record(path, status, _anonymous_denied(status, headers, data))
+    birth = examples.get(PATHS[0], {}).get("birth")
+    for path, payload in (
+        ("/v1/saju", {"birth": birth}),
+        ("/v1/saju/preview", {"service_id": "daily", "birth": birth})
+    ):
+        operation = document["paths"].get(path, {}).get("post") if schema_valid else None
+        if not isinstance(operation, dict) or not operation.get("security") or not isinstance(birth, dict):
+            record(path, None, False)
+            continue
+        report["calculation_requests"] += 1
+        status, headers, data = _request(client, "POST", BASE_URL + path, payload=payload, headers={"Origin": ORIGIN})
+        record(path, status, _anonymous_denied(status, headers, data))
 
     status, _, data = _request(client, "GET", BASE_URL + "/v1/ai-usage")
     report["quota_after"] = _quota(data) if status == 200 else None
     record("quota_after", status, report["quota_after"] is not None)
+    before, after = report["quota_before"], report["quota_after"]
+    record("quota_unchanged", status, before is not None and after is not None and before == after)
     report["status_counts"] = dict(Counter(str(item["http_status"]) for item in checks))
     report["passed_checks"] = sum(item["ok"] for item in checks)
     report["total_checks"] = len(checks)
@@ -376,8 +390,11 @@ def run_verification(client, function_url, *, ai=False):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ai", action="store_true", help="기본 검사 통과 후 2027년 연간 AI 풀이를 딱 한 번 요청")
+    parser.add_argument("--ai", action="store_true", help="지원 종료: AI 검증은 로그인한 운세 화면에서 진행합니다.")
     arguments = parser.parse_args(argv)
+    if arguments.ai:
+        print(json.dumps({"ok": False, "error": "ai_verification_requires_login_ui", "message": "AI 검증은 로그인한 운세 화면에서 진행하세요. 익명 검증 도구는 모델을 호출하지 않습니다."}, ensure_ascii=False))
+        return 2
     try:
         function_url = read_function_url()
         with make_client() as client:

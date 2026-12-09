@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi.testclient import TestClient
+from member_client import member_client
 
 from app.config import Settings
 from app.main import create_app, get_interpreter
@@ -49,7 +49,7 @@ def app():
 
 @pytest.fixture
 def client(app):
-    with TestClient(app) as value:
+    with member_client(app) as value:
         yield value
 
 
@@ -64,6 +64,19 @@ def operation(schema, kind):
 
 def examples(schema, kind):
     return operation(schema, kind)["requestBody"]["content"]["application/json"]["examples"]
+
+
+def test_preview_examples_execute_with_login_and_document_auth_failures(client, app, schema):
+    endpoint = schema["paths"]["/v1/saju/preview"]["post"]
+    assert endpoint["security"]
+    assert "로그인" in endpoint["responses"]["401"]["description"]
+    assert "CSRF" in endpoint["responses"]["403"]["description"]
+    assert "login_unavailable" in endpoint["responses"]["503"]["content"]["application/json"]["examples"]
+    for sample in endpoint["requestBody"]["content"]["application/json"]["examples"].values():
+        response = client.post("/v1/saju/preview", json=sample["value"])
+        assert response.status_code == 200, response.text
+        assert len(response.json()["pillars"]) == 4 and response.json()["elements"]
+    app.state.guide_test_interpreter.interpret.assert_not_called()
 
 
 @pytest.mark.parametrize("kind,name", FORTUNES.items())

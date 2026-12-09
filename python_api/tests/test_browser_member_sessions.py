@@ -250,7 +250,7 @@ def test_registration_is_required_before_saved_manse_and_uses_existing_public_ca
         patched = client.patch(ROOT + "/me/birth", json={"hour": 0, "minute": 0, "gender": "female"}, headers=headers(client))
         assert patched.status_code == 200 and patched.json()["birth"] == changed
         own = client.get(ROOT + "/me/saju", headers={"Origin": ORIGINS[0]})
-        reference = client.post("/v1/saju", json={"birth": changed})
+        reference = client.post("/v1/saju", json={"birth": changed}, headers=headers(client))
         assert own.status_code == reference.status_code == 200
         assert own.json() == reference.json()
         assert set(own.json()) == {"solar_birth", "lunar_birth", "pillars", "day_master", "elements", "solar_term_window"}

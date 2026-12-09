@@ -7,6 +7,17 @@ from repository_secrets import redact
 
 
 class RedactionTests(unittest.TestCase):
+    def test_plan_only_reviewed_network_literals_do_not_hide_new_hosts_or_passwords(self):
+        path = 'tools/api_auth_network.py'
+        public = b'VPC_CIDR = "10.0.0.0/16"\nroute = "0.0.0.0/0"\n'
+        self.assertEqual(redact(public, path), (public, []))
+        self.assertEqual(len(redact(public, 'tools/other.py')[1]), 2)
+        source = public + b'server = "192.0.2.11"\npassword = "10.0.0.0"\n'
+        result, findings = redact(source, path)
+        self.assertEqual(len(findings), 2)
+        self.assertEqual({row['kind'] for row in findings}, {'service_host', 'credential_password'})
+        self.assertNotIn(b'192.0.2.11', result)
+
     def test_reviewed_social_constants_are_public_in_only_their_exact_paths(self):
         cases = [
             ('python_api/app/auth_providers.py', b'token = "https://kauth.kakao.com/oauth/token"\n'),

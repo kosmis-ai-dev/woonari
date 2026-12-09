@@ -30,11 +30,13 @@ CloudFront는 API 응답을 캐시하지 않습니다. Lambda 리소스 정책�
 배포에서만 `InvokeFunctionUrl`과 Function URL을 통한 `InvokeFunction`을 허용합니다.
 브라우저에 AWS 키나 `X-API-Key`를 전달하지 않습니다.
 
-현재 공개 배포는 운세 기능과 로그인 준비 상태를 제공합니다. `WOONARI_AUTH_ENABLED=false`로 설정하여
+CR-041의 최종 적용은 사용자 지정에 따라 로컬만 진행합니다. 운영 API·프론트·설정·AWS 리소스를 변경하지 않습니다.
+
+운영은 CR-041 전환 전의 이전 배포로 운세 기능과 로그인 준비 상태를 제공합니다. `WOONARI_AUTH_ENABLED=false`로 설정하여
 로그인 실행·회원 정보·회원 사주 API를 등록하지 않습니다. 브라우저용 제공자 목록과 익명 세션
 조회만 공개해 로그인 화면에 준비 상태를 표시합니다. [브라우저 로그인 준비](browser-login.md)를 참고하세요.
 제공자 키 설정·실제 로그인 검증 전에는 로그인 가능한 상태로 안내하지 않습니다.
-공개 운세 요청은 로그인 없이 실행되며 공유 AI 호출 한도를 사용합니다.
+CR-041 코드는 모든 계산에 로그인 세션을 요구합니다. 네이버 운영 콜백 등록·외부 통신 검증 전에는 새 코드를 배포하지 않습니다. 배포기는 준비 기록이 없으면 업로드·인프라 변경 전에 중단하며 인증을 비활성화한 우회를 허용하지 않습니다.
 
 ## 본문 해시와 CORS
 
@@ -53,8 +55,8 @@ CORS는 다음 origin만 허용합니다.
 
 와일드카드 origin은 허용하지 않습니다. 정확한 위 origin에만 credentials CORS를 허용하며,
 브라우저 로그인 세션 요청은 `credentials: "include"`를 사용합니다. 세션 쿠키는 HttpOnly이며
-변경 요청에는 정확한 Origin과 CSRF 검증을 함께 적용합니다. 기존 운세 요청은
-`credentials: "omit"`으로 JSON과 본문 해시를 전송합니다. 생년월일·로그인 토큰은
+변경 요청에는 정확한 Origin과 CSRF 검증을 함께 적용합니다. 운세 계산 요청도
+`credentials: "include"`로 JSON·본문 해시·CSRF를 전송합니다. 생년월일·로그인 토큰은
 localStorage·sessionStorage에 저장하지 않습니다. CORS는 API 인증 수단이 아닙니다.
 
 ## DB·AI 네트워크
@@ -117,8 +119,10 @@ python_api/.venv/bin/python tools/api_deploy.py status
 python_api/.venv/bin/python tools/api_verify.py
 ```
 
-`api_verify.py`의 기본 검사는 AI를 호출하지 않습니다. `--ai`를 명시하면 기본 검사가 모두
-성공하고 잔여 한도가 있을 때 2027년 연간 AI 풀이를 정확히 한 번 추가 요청합니다.
+`api_verify.py`의 기본 검사는 AI를 호출하지 않습니다. 네이버만 준비된 제공자 목록·활성 인증
+경로·익명 계산19개401/no-store·CORS·원본 URL403과 공유 한도 변화0을 검사합니다.
+CR-041부터 `--ai`는 네트워크 접근 전에 종료하고 로그인한 화면에서 검증하도록 안내합니다.
+개인 토큰이나 쿠키를 CLI 인자·파일에 넣지 않습니다.
 
 실제 계정·전용 profile·기존 RDS·도메인의 권한 NS가 일치해야 합니다. ACM 인증서는
 `us-east-1`, API 실행은 `ap-southeast-2`에서 관리합니다. 기존 apex·www·NS·MX·TXT를
@@ -129,8 +133,8 @@ API 비밀값은 Python Settings에서 배포용 비공개 Lambda 환경변수�
 넣지 않습니다. Lambda 환경변수가 포함된 AWS 응답을 채팅에 출력하지 않고 배포 도구의
 값을 제외한 상태 표시를 사용합니다.
 
-확인은 HTTPS 인증서·DNS, `/health`, `/openapi.json`, CORS preflight,17종의
-`include_ai=false`, 화면에서 실제 AI 결과 순서로 진행합니다. AI 실검증은 공유 잔여
+확인은 HTTPS 인증서·DNS, `/health`, `/openapi.json`, CORS preflight, 익명 계산 차단,
+실제 네이버 로그인, 회원의 프리뷰·계산·화면 AI 결과 순서로 진행합니다. AI 실검증은 공유 잔여
 횟수를 확인하여 필요한 만큼만 수행하고 타임아웃에 자동 재전송하지 않습니다.
 `/health` 성공만으로 AI 본문 생성 성공을 판단하지 않습니다. 프론트 재배포는 별도
 `./woonari front deploy`를 사용하고 기존 해시 자산을 삭제하지 않습니다.

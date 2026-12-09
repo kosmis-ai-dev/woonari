@@ -24,7 +24,7 @@ MANSE_GUIDE = (
 TAGS = [
     {
         "name": SERVICE_TAG,
-        "description": "개인 사주·연도·생일에 따른 운세 본문을 제공하는 대표 API입니다. "
+        "description": "로그인 후 개인 사주·연도·생일에 따른 운세 본문을 제공하는 대표 API입니다. "
         "같은 운세의 대표 API만 모았습니다. 첫 번째 AI 본문 생성 예시를 실행하고 응답 content에서 결과 글을 확인하세요. "
         "현재 결과를 제공할 수 있는 항목만 표시합니다. "
         "개별 설명의 양력·상대방 입력 등 조건을 확인하세요.",
@@ -32,7 +32,7 @@ TAGS = [
     {"name": "시작 안내", "description": "운세별 한글 이름과 호출 경로를 확인합니다."},
     {
         "name": "사주 계산",
-        "description": "운세 해석 전에 사주팔자와 음양력 변환을 확인할 수 있습니다. " + MANSE_GUIDE,
+        "description": "로그인 후 운세 해석 전에 사주팔자와 음양력 변환을 확인할 수 있습니다. 미리보기는 선택한 운세와 같은 계산 기준을 적용합니다. " + MANSE_GUIDE,
     },
     {
         "name": OTHER_TAG,
@@ -116,6 +116,7 @@ def fortune_description(kind: FortuneKind) -> str:
         if kind in WAITING_KINDS
         else """
 ### 실제 운세 내용 받기
+로그인이 필요합니다. 계산만 요청하는 경우에도 동일합니다.
 1. **Try it out → Examples**에서 첫 번째 **실제 AI 운세 내용 받기**를 선택합니다. `include_ai: true`입니다.
 2. `birth`의 생년월일시·성별과 `target_date`를 수정하고 **Execute**를 누릅니다.
 3. **Response body → content**에서 요약·항목별 해석·조언이 이어진 본문을 읽습니다.
@@ -187,8 +188,21 @@ SAJU_EXAMPLES = {
     },
 }
 
+SAJU_PREVIEW_EXAMPLES = {
+    "daily": {
+        "summary": "오늘의 운세와 같은 기준으로 미리보기",
+        "value": {"service_id": "daily", "birth": deepcopy(BASE_BIRTH)}
+    },
+    "yearly": {
+        "summary": "연간 운세와 같은 기준으로 미리보기",
+        "value": {"service_id": "yearly", "birth": deepcopy(BASE_BIRTH)}
+    }
+}
+
 ERROR_RESPONSES = {
-    401: {"description": "API_KEY가 설정된 서버에서 X-API-Key가 없거나 올바르지 않습니다."},
+    401: {"description": "로그인 세션이 없거나 만료·폐기되었습니다. API_KEY를 설정한 서버는 X-API-Key도 별도로 확인합니다."},
+    403: {"description": "브라우저 요청의 Origin 또는 로그인 세션에 연결된 CSRF 확인값이 올바르지 않습니다."},
+    404: {"description": "등록되지 않은 운세 서비스입니다."},
     429: {"description": "Woonari의 한국시간 일일 AI 호출 시도 한도에 도달했습니다. 다음 날 00:00 이후 다시 요청하세요. 계산만 확인하려면 include_ai=false를 사용하세요."},
     422: {
         "description": "입력 오류, 확정할 수 없는 음력 날짜 또는 월간 절입 경계 자료가 없는 경우입니다.",
@@ -219,10 +233,14 @@ ERROR_RESPONSES = {
     },
     502: {"description": "AI 응답을 처리하지 못했습니다."},
     503: {
-        "description": "현재 계산 또는 AI 연결을 사용할 수 없거나 해당 결과를 지원하지 않는 경우입니다.",
+        "description": "현재 로그인·계산·AI 연결을 사용할 수 없거나 해당 결과를 지원하지 않는 경우입니다.",
         "content": {
             "application/json": {
                 "examples": {
+                    "login_unavailable": {
+                        "summary": "로그인 기능 준비 중",
+                        "value": {"error": {"code": "login_unavailable", "message": "로그인을 준비하고 있어요. 잠시 후 다시 확인해 주세요."}}
+                    },
                     "manse_unavailable": {
                         "summary": "사주 계산을 일시적으로 사용할 수 없음",
                         "value": {
@@ -267,12 +285,17 @@ DESCRIPTION = (
 **서비스 운세 · AI 본문 제공** 그룹에서 원하는 운세를 펼치세요.
 **GET /v1/un-services**에서 운세 이름·호출 경로·필요한 입력을 확인할 수 있습니다.
 
+운세 본문·계산만 확인·만세력 계산은 모두 **로그인 필수**입니다. 운영에서는 운세 화면의 쿠키 로그인을 사용합니다.
+로컬 Swagger는 로그인에서 받은 access_token을 **Authorize**에 입력합니다. API 키만으로 로그인 검사를 통과할 수 없습니다.
+브라우저 요청은 정확한 Origin과 세션에 연결된 `X-Woonari-CSRF`를 함께 전송합니다.
+
 1. **Try it out → Examples**에서 첫 번째 **실제 AI 운세 내용 받기** 예시를 선택합니다. `include_ai: true`입니다.
 2. 생년월일시 `birth`와 조회 기준일 `target_date`를 수정합니다. 두 사람의 정보가 필요한 항목은 `partner`도 입력합니다.
 3. **Execute**를 누른 뒤 `content`에서 운세 본문을 읽습니다. `interpretation.sections`는 주제·본문으로 나눈 해석이며 `result`는 계산 결과입니다.
 
 두 번째 **계산만 확인** 예시는 `include_ai: false`입니다. AI 본문 없이 `result`를 제공합니다.
 `/v1/saju`는 사주팔자·음양력 변환 계산용입니다.
+`POST /v1/saju/preview`에 `service_id`와 `birth`를 보내면 선택한 운세와 같은 기준의 만세력과 오행을 먼저 확인합니다. AI를 호출하거나 한도를 차감하지 않습니다.
 
 ## 기본 운세
 
@@ -294,5 +317,6 @@ DESCRIPTION = (
 **GET /v1/ai-usage**에서 AI 일일 사용량을 확인합니다. 한국시간 자정 기준 최대 100회이며 전송 후 오류도 차감합니다. 계산 요청은 차감하지 않습니다.
 API 키를 설정한 서버에서만 `X-API-Key` 헤더를 입력합니다.
 현재 지원하지 않는 결과는 `503 result_unavailable`, AI 연결이 준비되지 않은 경우는 `503 ai_not_configured`로 응답합니다.
+로그인이 비활성화된 서버에서는 계산 요청도 `503 login_unavailable`로 중단합니다.
 """
 )

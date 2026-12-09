@@ -26,87 +26,89 @@ QUOTA = {
 def document():
     birth = {"year": 1990, "month": 5, "day": 17, "hour": 14, "minute": 30,
              "calendar": "solar", "gender": "male"}
-    paths = {
-        "/v1/auth/browser/providers": {"get": {}},
-        "/v1/auth/browser/session": {"get": {}},
-    }
+    paths = {path: {method: {} for method in methods} for path, methods in verify.AUTH_SURFACE.items()}
     for path in verify.PATHS:
         example = {"birth": copy.deepcopy(birth), "target_date": "2026-11-18", "include_ai": True}
         if path.startswith("/v1/un/"):
             example["parameters"] = {}
         if path.endswith("/ourgrowthluck"):
             example["partner"] = {**birth, "gender": "female"}
-        paths[path] = {"post": {"requestBody": {"content": {"application/json": {
-            "examples": {"recommended": {"value": example}},
+        paths[path] = {"post": {"security": [{"HTTPBearer": []}], "requestBody": {"content": {"application/json": {
+            "examples": {"recommended": {"value": example}}
         }}}}}
+    paths["/v1/saju"] = {"post": {"security": [{"HTTPBearer": []}]}}
+    paths["/v1/saju/preview"] = {"post": {"security": [{"HTTPBearer": []}]}}
     return {"openapi": "3.1.0", "paths": paths}
 
 
-def public_result(*, ai=False):
-    result = {"kind": "yearly" if ai else "daily", "target_date": "2027-01-01",
-              "period_start": "2027-01-01", "period_end": "2027-12-31", "scores": [], "calculations": []}
-    if not ai:
-        return {"content": None, "interpretation": None, "result": result}
-    return {"content": PROSE, "interpretation": {"summary": PROSE,
-            "sections": [{"topic": "총평", "text": PROSE}], "practical_advice": [PROSE]}, "result": result}
-
-
-def mock_client(*, ai_status=200, missing_path=None, cors_origin=verify.ORIGIN,
-                cors_credentials="true", cors_headers="Content-Type, X-Amz-Content-Sha256",
+def mock_client(*, missing_path=None, cors_origin=verify.ORIGIN,
+                cors_credentials="true", cors_headers="Content-Type, X-Amz-Content-Sha256, X-Woonari-CSRF",
                 cors_methods="GET, POST, OPTIONS", auth_paths=None,
-                direct_status=403, remaining=96, private_routes=False, timeout_ai=False):
+                direct_status=403, remaining=96, naver_ready=True, other_ready=False,
+                anonymous_status=401, no_store=True, quota_drift=False, session_user=None):
     calls = []
     schema = document()
     if missing_path:
         del schema["paths"][missing_path]
     if auth_paths is not None:
-        for path in verify.PUBLIC_AUTH_READINESS_PATHS:
-            del schema["paths"][path]
+        schema["paths"] = {path: operations for path, operations in schema["paths"].items() if not path.startswith("/v1/auth")}
         schema["paths"].update(copy.deepcopy(auth_paths))
-    if private_routes:
-        schema["paths"]["/v1/auth/me"] = {"get": {}}
     quota = {**QUOTA, "remaining": remaining, "used": 100 - remaining}
+    usage_calls = 0
 
     def handle(request):
+        nonlocal usage_calls
         calls.append(request)
+        assert "authorization" not in request.headers and "cookie" not in request.headers
+        assert "x-api-key" not in request.headers and "x-woonari-csrf" not in request.headers
         if request.url.host.endswith(".lambda-url.ap-southeast-2.on.aws"):
-            assert "authorization" not in request.headers
             return httpx.Response(direct_status, text="not logged")
         assert request.url.host == "api.woonari.com" and request.url.scheme == "https"
         if request.method == "OPTIONS":
             assert request.headers["origin"] == verify.ORIGIN
-            headers = {
+            assert "x-woonari-csrf" in request.headers["access-control-request-headers"]
+            result_headers = {
                 "access-control-allow-origin": cors_origin,
                 "access-control-allow-headers": cors_headers,
-                "access-control-allow-methods": cors_methods,
+                "access-control-allow-methods": cors_methods
             }
             if cors_credentials is not None:
-                headers["access-control-allow-credentials"] = cors_credentials
-            return httpx.Response(200, headers=headers)
+                result_headers["access-control-allow-credentials"] = cors_credentials
+            return httpx.Response(200, headers=result_headers)
         if request.url.path == "/health":
             return httpx.Response(200, json={"status": "ok", "calendar_backend": "mysql", "ai_configured": True})
         if request.url.path == "/openapi.json":
             return httpx.Response(200, json=schema)
+        if request.url.path == "/v1/auth/browser/providers":
+            return httpx.Response(200, headers={"cache-control": "no-store"}, json={"items": [
+                {"provider": provider, "name": provider, "configured": naver_ready if provider == "naver" else other_ready,
+                 "login_path": f"/v1/auth/browser/{provider}/login"} for provider in ("kakao", "google", "naver")
+            ]})
+        if request.url.path == "/v1/auth/browser/session":
+            assert request.headers["origin"] == verify.ORIGIN
+            return httpx.Response(200, headers={"cache-control": "no-store"}, json={
+                "authenticated": False, "user": session_user, "csrf_token": None,
+                "refresh_available": False, "requires_birth_registration": False
+            })
         if request.url.path == "/v1/ai-usage":
-            return httpx.Response(200, json=quota)
+            usage_calls += 1
+            returned = copy.deepcopy(quota)
+            if quota_drift and usage_calls > 1:
+                returned["used"] += 1
+                returned["remaining"] -= 1
+            return httpx.Response(200, json=returned)
         payload = json.loads(request.content)
         assert request.headers["x-amz-content-sha256"] == hashlib.sha256(request.content).hexdigest()
-        assert "authorization" not in request.headers and "x-api-key" not in request.headers
-        if payload["include_ai"]:
-            assert request.url.path == verify.YEARLY_PATH
-            assert payload["target_date"] == "2027-01-01"
-            if timeout_ai:
-                raise httpx.ReadTimeout("not logged", request=request)
-            return httpx.Response(ai_status, json=public_result(ai=True))
-        return httpx.Response(200, json=public_result())
+        assert request.headers["origin"] == verify.ORIGIN
+        assert payload.get("include_ai", False) is False
+        return httpx.Response(anonymous_status, headers={
+            "cache-control": "no-store" if no_store else "public", "www-authenticate": "Bearer"
+        }, json={"error": {"code": "unauthorized", "message": "로그인이 필요합니다."}})
 
     return httpx.Client(transport=httpx.MockTransport(handle)), calls
 
 
-def test_all_frontend_services_are_covered_and_default_is_calculation_only():
-    assert verify.PUBLIC_AUTH_READINESS_PATHS == {
-        "/v1/auth/browser/providers", "/v1/auth/browser/session",
-    }
+def test_all_frontend_services_and_preview_require_login_without_any_ai_calls():
     frontend = (verify.STATE.parents[1] / "front/public/js/services.js").read_text()
     frontend_paths = set(re.findall(r'path: "([^"]+)"', frontend))
     assert frontend_paths <= set(verify.PATHS)
@@ -115,97 +117,107 @@ def test_all_frontend_services_are_covered_and_default_is_calculation_only():
     with client:
         report = verify.run_verification(client, FUNCTION_URL)
     posts = [request for request in calls if request.method == "POST"]
-    assert report["ok"] is True and report["calculation_requests"] == len(posts) == 17
-    assert report["ai"]["requests"] == 0 and report["ai"]["requested"] is False
-    assert all(json.loads(request.content)["include_ai"] is False for request in posts)
-    assert set(report["status_counts"]) == {"200", "403"}
+    assert report["ok"] is True and report["calculation_requests"] == len(posts) == 19
+    assert report["ai"] == {"requested": False, "requests": 0}
+    assert all(json.loads(request.content).get("include_ai", False) is False for request in posts)
+    assert {request.url.path for request in posts} == set(verify.PATHS) | {"/v1/saju", "/v1/saju/preview"}
+    assert report["quota_before"] == report["quota_after"]
+    assert set(report["status_counts"]) == {"200", "401", "403"}
     assert PROSE not in json.dumps(report) and '"birth"' not in json.dumps(report)
 
 
-def test_explicit_ai_is_exactly_one_2027_annual_request_and_only_lengths_are_saved():
-    client, calls = mock_client()
-    with client:
-        report = verify.run_verification(client, FUNCTION_URL, ai=True)
-    ai_calls = [request for request in calls if request.method == "POST" and json.loads(request.content)["include_ai"]]
-    assert len(ai_calls) == report["ai"]["requests"] == 1
-    assert report["ok"] is True and report["ai"]["content_characters"] == len(PROSE)
-    assert report["ai"]["interpretation_characters"] == 3 * len(PROSE)
-    assert PROSE not in json.dumps(report) and '"birth"' not in json.dumps(report)
+def test_expected_enabled_auth_surface_matches_current_application_openapi(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(verify.STATE.parents[1] / "python_api"))
+    from app.config import Settings
+    from app.main import create_app
+
+    app = create_app(Settings(_env_file=None, woonari_env="test", woonari_state_dir=tmp_path / "state"))
+    assert verify._auth_surface(app.openapi())
 
 
-@pytest.mark.parametrize("changes", [{"ai_status": 503}, {"ai_status": 429}, {"timeout_ai": True}])
-def test_failed_or_timed_out_ai_is_not_retried(changes):
-    client, calls = mock_client(**changes)
-    with client:
-        report = verify.run_verification(client, FUNCTION_URL, ai=True)
-    assert report["ok"] is False and report["ai"]["requests"] == 1
-    assert sum(request.method == "POST" for request in calls) == 18
+def test_retired_ai_mode_never_reads_state_connects_or_calls_a_model(monkeypatch, capsys):
+    monkeypatch.setattr(verify, "read_function_url", lambda: pytest.fail("No private state access"))
+    monkeypatch.setattr(verify, "make_client", lambda: pytest.fail("No network client"))
+    assert verify.main(["--ai"]) == 2
+    output = json.loads(capsys.readouterr().out)
+    assert output["error"] == "ai_verification_requires_login_ui"
+    assert "로그인" in output["message"]
+    with pytest.raises(RuntimeError, match="모델을 호출하지 않습니다"):
+        verify.run_verification(None, FUNCTION_URL, ai=True)
 
 
 @pytest.mark.parametrize("changes", [
-    {"missing_path": verify.PATHS[-1]}, {"cors_origin": "*"},
-    {"direct_status": 200}, {"remaining": 0}, {"private_routes": True},
+    {"missing_path": verify.PATHS[-1]}, {"cors_origin": "*"}, {"direct_status": 200},
+    {"naver_ready": False}, {"other_ready": True}, {"anonymous_status": 200},
+    {"anonymous_status": 503}, {"no_store": False}, {"quota_drift": True}, {"session_user": {"id": "unexpected-member"}}
 ])
-def test_failed_acceptance_or_exhausted_quota_skips_ai(changes):
+def test_deployment_acceptance_rejects_incorrect_auth_gate_readiness_or_quota(changes):
     client, calls = mock_client(**changes)
     with client:
-        report = verify.run_verification(client, FUNCTION_URL, ai=True)
+        report = verify.run_verification(client, FUNCTION_URL)
     assert report["ok"] is False and report["ai"]["requests"] == 0
-    assert all(not json.loads(request.content)["include_ai"] for request in calls if request.method == "POST")
+    assert all(not json.loads(request.content).get("include_ai", False) for request in calls if request.method == "POST")
+
+
+def test_exhausted_quota_is_still_valid_for_anonymous_rejection_checks():
+    client, _ = mock_client(remaining=0)
+    with client:
+        report = verify.run_verification(client, FUNCTION_URL)
+    assert report["ok"] and report["quota_before"]["used"] == 100
 
 
 @pytest.mark.parametrize("change", [
-    "legacy_absent", "missing_session", "private_read", "extra_readiness", "private_write",
-    "readiness_post", "readiness_put", "invalid_get", "auth_root", "trailing_slash",
+    "legacy_absent", "missing_session", "extra_read", "extra_write", "readiness_post", "invalid_get", "auth_root", "trailing_slash"
 ])
-def test_disabled_auth_allows_only_both_exact_readiness_gets_and_never_private_routes(change):
-    paths = {
-        "/v1/auth/browser/providers": {"get": {}},
-        "/v1/auth/browser/session": {"get": {}},
-    }
+def test_enabled_auth_requires_exact_expected_paths_and_methods(change):
+    paths = {path: {method: {} for method in methods} for path, methods in verify.AUTH_SURFACE.items()}
     if change == "legacy_absent":
-        paths = {}
+        paths = {path: operations for path, operations in paths.items() if path.startswith("/v1/auth/browser/")}
     elif change == "missing_session":
         del paths["/v1/auth/browser/session"]
     elif change == "readiness_post":
         paths["/v1/auth/browser/providers"]["post"] = {}
-    elif change == "readiness_put":
-        paths["/v1/auth/browser/session"]["put"] = {}
     elif change == "invalid_get":
         paths["/v1/auth/browser/session"]["get"] = None
     else:
         path, method = {
-            "private_read": ("/v1/auth/browser/me/birth", "get"),
-            "extra_readiness": ("/v1/auth/browser/readiness", "get"),
-            "private_write": ("/v1/auth/browser/me/profiles", "post"),
+            "extra_read": ("/v1/auth/browser/readiness", "get"),
+            "extra_write": ("/v1/auth/browser/me/profiles", "delete"),
             "auth_root": ("/v1/auth", "get"),
-            "trailing_slash": ("/v1/auth/browser/session/", "get"),
+            "trailing_slash": ("/v1/auth/browser/session/", "get")
         }[change]
-        paths[path] = {method: {}}
-    client, calls = mock_client(auth_paths=paths)
+        paths.setdefault(path, {})[method] = {}
+    client, _ = mock_client(auth_paths=paths)
     with client:
-        report = verify.run_verification(client, FUNCTION_URL, ai=True)
-    check = next(item for item in report["checks"] if item["name"] == "member_routes_disabled")
+        report = verify.run_verification(client, FUNCTION_URL)
+    check = next(item for item in report["checks"] if item["name"] == "member_routes_enabled")
     assert check["ok"] is False and report["ok"] is False
-    assert report["ai"]["requests"] == 0
-    assert all(not json.loads(request.content)["include_ai"] for request in calls if request.method == "POST")
 
 
 @pytest.mark.parametrize("changes", [
     {"cors_credentials": "false"}, {"cors_credentials": None}, {"cors_credentials": "TRUE"},
     {"cors_origin": "*"}, {"cors_origin": "https://foreign.invalid"},
     {"cors_origin": "http://woonari.com"}, {"cors_origin": "https://woonari.com, https://foreign.invalid"},
-    {"cors_headers": "Content-Type"}, {"cors_headers": "X-Amz-Content-Sha256"},
-    {"cors_methods": "GET, OPTIONS"},
+    {"cors_headers": "Content-Type"}, {"cors_headers": "Content-Type, X-Amz-Content-Sha256"},
+    {"cors_headers": "X-Amz-Content-Sha256, X-Woonari-CSRF"}, {"cors_methods": "GET, OPTIONS"}
 ])
-def test_cors_requires_the_exact_public_origin_credentials_and_both_json_headers(changes):
-    client, calls = mock_client(**changes)
+def test_cors_requires_exact_origin_credentials_json_hash_and_csrf(changes):
+    client, _ = mock_client(**changes)
     with client:
-        report = verify.run_verification(client, FUNCTION_URL, ai=True)
+        report = verify.run_verification(client, FUNCTION_URL)
     check = next(item for item in report["checks"] if item["name"] == "cors_preflight")
     assert check["ok"] is False and report["ok"] is False
-    assert report["ai"]["requests"] == 0
-    assert all(not json.loads(request.content)["include_ai"] for request in calls if request.method == "POST")
+
+
+def test_anonymous_requests_strip_client_default_credentials_even_for_unsigned_origin():
+    client, calls = mock_client()
+    client.headers.update({"Authorization": "Bearer do-not-leak", "Cookie": "private-session=do-not-leak", "X-API-Key": "do-not-leak", "X-Woonari-CSRF": "do-not-leak"})
+    client.cookies.set("another-session", "do-not-leak", domain="api.woonari.com")
+    client.auth = httpx.BasicAuth("do-not-leak", "do-not-leak")
+    with client:
+        report = verify.run_verification(client, FUNCTION_URL)
+    assert report["ok"] and calls
+    assert "do-not-leak" not in json.dumps(report)
 
 
 def test_openapi_internal_reference_is_supported_without_mutating_source():
@@ -219,15 +231,6 @@ def test_openapi_internal_reference_is_supported_without_mutating_source():
     schema["paths"][verify.PATHS[0]]["post"]["requestBody"] = {"$ref": "https://outside.invalid/schema"}
     with pytest.raises(ValueError):
         verify.calculation_example(schema, verify.PATHS[0])
-
-
-@pytest.mark.parametrize("value", [
-    {"result": {"message": "not a calculation"}},
-    {"result": []}, {"result": {}}, {"message": PROSE},
-    {**public_result(), "internal_diagnostics": {}},
-])
-def test_placeholder_or_internal_data_cannot_count_as_a_fortune_result(value):
-    assert verify._public_result(value) is False
 
 
 @pytest.mark.parametrize("value", [
@@ -263,7 +266,7 @@ def test_deployment_state_is_private_project_scoped_and_not_a_symlink(tmp_path):
 def test_cli_saves_only_metadata_privately_and_prints_compact_summary(tmp_path, monkeypatch, capsys):
     report = {"ok": True, "checks": [{"name": "health", "http_status": 200, "ok": True}],
               "passed_checks": 1, "total_checks": 1, "status_counts": {"200": 1},
-              "calculation_requests": 17, "ai": {"requested": False, "requests": 0},
+              "calculation_requests": 19, "ai": {"requested": False, "requests": 0},
               "quota_before": QUOTA, "quota_after": QUOTA}
     destination = tmp_path / "api-verification.json"
     monkeypatch.setattr(verify, "read_function_url", lambda: FUNCTION_URL)

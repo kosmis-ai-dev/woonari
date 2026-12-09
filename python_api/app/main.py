@@ -12,10 +12,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.ai import Interpreter, OpenAIInterpreter, validate_interpretation
 from app.ai_quota import DailyAIQuota
-from app.auth_browser import browser_auth_router
+from app.auth_browser import browser_access, browser_auth_router, session_cookie_name
+from app.auth_models import AuthUser
 from app.auth_router import MEMBER_BIRTH_TAG, social_auth_router
 from app.auth_router import TAG as AUTH_TAG
 from app.auth_service import AuthService
@@ -26,7 +28,7 @@ from app.errors import DomainError
 from app.fortunes import analyze, catalog
 from app.legacy_catalog import services
 from app.manse_store import get_manse_store
-from app.models import FortuneKind, FortuneRequest, SajuRequest
+from app.models import FortuneKind, FortuneRequest, SajuPreviewRequest, SajuRequest
 from app.production import build_mysql_runtime, production_state_root, verify_production_store
 from app.public_catalog import (
     PublicServiceCatalog,
@@ -37,7 +39,7 @@ from app.public_catalog import (
 from app.public_errors import public_error
 from app.public_models import PublicFortuneResponse, PublicSajuResult
 from app.public_results import fortune_response, saju_result, service_response
-from app.service_engine import analyze_service, service_catalog, service_metadata
+from app.service_engine import analyze_service, handlers, service_catalog, service_metadata
 from app.service_models import ServiceRequest
 from app.service_offerings import (
     SERVICE_TAG,
@@ -49,6 +51,7 @@ from app.swagger_guide import (
     ERROR_RESPONSES,
     READY_TAG,
     SAJU_EXAMPLES,
+    SAJU_PREVIEW_EXAMPLES,
     TAGS,
     WAITING_KINDS,
     WAITING_TAG,
@@ -56,6 +59,48 @@ from app.swagger_guide import (
     fortune_examples,
     generic_examples,
 )
+
+_MEMBER_BEARER = HTTPBearer(auto_error=False, description="로그인에서 발급받은 access_token입니다. 운영 화면은 안전한 세션 쿠키를 사용합니다.")
+
+
+async def require_member(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_MEMBER_BEARER)]
+) -> AuthUser:
+    """CR-041 / T-067: reject every computation before calculation or AI work."""
+    service = request.app.state.auth_service
+    if service is None:
+        raise DomainError("login_unavailable", "로그인을 준비하고 있어요. 잠시 후 다시 확인해 주세요.", 503)
+    if credentials is not None:
+        return await service.me(credentials.credentials)
+    # OAC signs the origin request with AWS SigV4 Authorization. It is not a
+    # member token and must not prevent the cookie/Origin/CSRF flow.
+    authorization = request.headers.get("authorization", "")
+    if authorization.split(" ", 1)[0].lower() == "bearer":
+        raise DomainError("unauthorized", "유효한 로그인 토큰이 필요합니다.", 401)
+    if not request.cookies.get(session_cookie_name(service.settings.secure_cookie)):
+        raise DomainError("unauthorized", "운세를 보려면 먼저 로그인해 주세요.", 401)
+    return await service.me(browser_access(request, write=True))
+
+
+def _computation_path(path: str) -> bool:
+    return path == "/v1/saju" or path.startswith(("/v1/saju/", "/v1/fortunes/", "/v1/un/"))
+
+
+def _preview_profile(service_id: str) -> str:
+    core = service_id if service_id in {kind.value for kind in FortuneKind} else None
+    if core is None:
+        item = next((entry for entry in services() if entry["id"] == service_id), None)
+        if item is None:
+            raise DomainError("unknown_service", "등록되지 않은 운세 서비스입니다.", 404)
+        core = item.get("api_kind")
+        if core is None:
+            registered = handlers().get(service_id)
+            profile = registered[1].get("calculation_profile", "dotong") if registered else "dotong"
+            if profile not in {"dotong", "today_inline"}:
+                raise DomainError("preview_unavailable", "이 운세의 만세력을 확인할 수 없습니다.", 503)
+            return profile
+    return "today_inline" if core in {"daily", "weekly", "monthly"} else "dotong"
 
 
 def get_interpreter(request: Request) -> Interpreter:
@@ -220,7 +265,7 @@ def create_app(
     @application.middleware("http")
     async def auth_privacy(request: Request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith("/v1/auth/"):
+        if request.url.path.startswith("/v1/auth/") or _computation_path(request.url.path):
             response.headers["Cache-Control"] = "no-store"
             response.headers["Pragma"] = "no-cache"
             response.headers["Referrer-Policy"] = "no-referrer"
@@ -229,7 +274,7 @@ def create_app(
     @application.exception_handler(DomainError)
     async def domain_error(request: Request, exc: DomainError):
         status, content = public_error(exc)
-        headers = {"WWW-Authenticate": "Bearer"} if status == 401 and request.url.path.startswith("/v1/auth/") else None
+        headers = {"WWW-Authenticate": "Bearer"} if status == 401 and (request.url.path.startswith("/v1/auth/") or _computation_path(request.url.path)) else None
         return JSONResponse(status_code=status, content=content, headers=headers)
 
     @application.exception_handler(RequestValidationError)
@@ -287,6 +332,7 @@ def create_app(
         }
 
     router = APIRouter(prefix="/v1", dependencies=[Depends(authorize)])
+    computations = APIRouter(dependencies=[Depends(require_member)])
 
     @router.get(
         "/ai-usage", tags=["시작 안내"], summary="AI 일일 사용량 · 한국시간 최대 100회",
@@ -379,7 +425,7 @@ def create_app(
         )
         if tag == SERVICE_TAG:
             descriptions.insert(0, service_offering_description(path))
-        router.add_api_route(
+        computations.add_api_route(
             f"/un/{item['id']}", make_service_endpoint(item["id"], samples), methods=["POST"],
             response_model=PublicFortuneResponse, include_in_schema=calculation_ready, summary=f"{item['name']} · {'AI 본문 생성' if tag == SERVICE_TAG else '계산·해석' if ready else '계산 전용' if calculation_only and calculation_ready else '현재 미지원'}",
             description="\n\n".join(descriptions),
@@ -387,7 +433,7 @@ def create_app(
             operation_id=f"run_python_un_{item['id'].replace('-', '_')}", responses=ERROR_RESPONSES,
         )
 
-    @router.post(
+    @computations.post(
         "/un/{service_id}", response_model=PublicFortuneResponse, include_in_schema=False,
     )
     async def python_un(
@@ -396,16 +442,29 @@ def create_app(
     ):
         return await run_service(service_id, body, interpreter)
 
-    @router.post(
+    @computations.post(
         "/saju",
         response_model=PublicSajuResult,
         tags=["사주 계산"],
         summary="사주팔자 계산 · 양력/음력 변환",
-        responses={code: ERROR_RESPONSES[code] for code in (401, 422, 503)},
-        description="운세 생성 전에 사주팔자를 확인합니다. **Try it out → Examples → Execute**로 실행하세요. AI 키가 필요하지 않습니다. 결과의 `pillars`에서 `hangul`을 보면 한글 간지를 확인할 수 있습니다.",
+        responses={code: ERROR_RESPONSES[code] for code in (401, 403, 422, 503)},
+        description="로그인 후 운세 생성 전에 사주팔자를 확인합니다. **Try it out → Examples → Execute**로 실행하세요. AI 키가 필요하지 않습니다. 결과의 `pillars`에서 `hangul`을 보면 한글 간지를 확인할 수 있습니다.",
     )
     def saju(body: Annotated[SajuRequest, Body(openapi_examples=SAJU_EXAMPLES)]):
         return saju_result(calculate_saju(body.birth, profile=body.calculation_profile))
+
+    @computations.post(
+        "/saju/preview", response_model=PublicSajuResult, tags=["사주 계산"],
+        summary="선택한 운세 기준으로 만세력 미리보기", responses=ERROR_RESPONSES,
+        description="로그인 후 선택한 운세와 같은 기준으로 만세력과 오행을 먼저 확인합니다. AI를 호출하거나 일일 한도를 차감하지 않습니다."
+    )
+    async def saju_preview(
+        request: Request, body: Annotated[SajuPreviewRequest, Body(openapi_examples=SAJU_PREVIEW_EXAMPLES)]
+    ):
+        profile = _preview_profile(body.service_id)
+        await run_in_threadpool(request.app.state.auth_service._validate_member_birth, body.birth)
+        result = await run_in_threadpool(calculate_saju, body.birth, profile=profile)
+        return saju_result(result)
 
     async def run_fortune(
         kind: FortuneKind,
@@ -433,7 +492,7 @@ def create_app(
     for item in catalog():
         kind = FortuneKind(item["id"])
         waiting = kind in WAITING_KINDS
-        router.add_api_route(
+        computations.add_api_route(
             f"/fortunes/{kind.value}",
             make_fortune_endpoint(kind),
             methods=["POST"], include_in_schema=not waiting,
@@ -445,7 +504,7 @@ def create_app(
             responses=ERROR_RESPONSES,
         )
 
-    @router.post(
+    @computations.post(
         "/fortunes/{kind}",
         response_model=PublicFortuneResponse,
         tags=["공통 호출"],
@@ -470,6 +529,7 @@ def create_app(
     if configuration.woonari_auth_enabled:
         application.include_router(social_auth_router())
     application.include_router(browser_auth_router(enabled=configuration.woonari_auth_enabled))
+    router.include_router(computations)
     application.include_router(router)
     return application
 

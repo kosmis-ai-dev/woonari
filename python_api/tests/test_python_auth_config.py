@@ -205,7 +205,7 @@ def test_local_source_metadata_shows_environment_without_secret_values(monkeypat
     {"google_client_id": ""},
     {"naver_client_secret": ""}
 ])
-def test_production_auth_requires_all_keys_and_public_https(changes):
+def test_production_auth_rejects_partial_provider_pairs_and_requires_public_https(changes):
     values = complete_credentials() | {"auth_public_base_url": "https://api.example.invalid"} | changes
     settings = Settings(_env_file=None, woonari_env="production", **values)
     result = auth_settings_from_python(settings)
@@ -223,6 +223,23 @@ def test_production_https_and_complete_credentials_are_accepted():
     auth_settings = auth_settings_from_python(settings)
     validate_production_auth(settings, auth_settings)
     assert auth_settings.secure_cookie
+
+
+def test_production_can_enable_naver_only_with_other_providers_disabled():
+    settings = Settings(
+        _env_file=None, woonari_env="production", auth_public_base_url="https://api.example.invalid",
+        naver_client_id="naver-test-client", naver_client_secret="naver-test-secret"
+    )
+    auth = auth_settings_from_python(settings)
+    validate_production_auth(settings, auth)
+    assert auth.configured(SocialProvider.naver)
+    assert not auth.configured(SocialProvider.kakao) and not auth.configured(SocialProvider.google)
+
+
+def test_production_enabled_login_requires_at_least_one_complete_provider():
+    settings = Settings(_env_file=None, woonari_env="production", auth_public_base_url="https://api.example.invalid")
+    with pytest.raises(RuntimeError, match="최소 한 제공자"):
+        validate_production_auth(settings, auth_settings_from_python(settings))
 
 
 def test_development_can_keep_social_login_unconfigured():

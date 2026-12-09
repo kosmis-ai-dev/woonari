@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
+from member_client import member_client
 from test_public_api import assert_public_payload
 
 from app.ai import interpretation_payload
@@ -45,7 +45,7 @@ def client():
     application = create_app(
         Settings(_env_file=None, api_key=None), interpreter_factory=lambda _: interpreter,
     )
-    with TestClient(application) as value:
+    with member_client(application) as value:
         yield value, application.openapi(), interpreter
 
 
