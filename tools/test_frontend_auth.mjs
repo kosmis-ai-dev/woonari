@@ -231,6 +231,77 @@ test("reading and preview posts use fresh owner proof, cookies and the exact imm
   assert.equal(calls.filter(({ path }) => path.endsWith("/session")).length, 4);
 });
 
+test("one reading workflow shares the preview owner check with the single AI request", async () => {
+  const service = { id: "daily", path: "/v1/fortunes/daily" };
+  const payload = { birth: { year: 1990 }, target_date: "2027-01-01", include_ai: false };
+  const reading = { content: "풀이", result: { kind: "daily" } };
+  const chart = { pillars: {} };
+  const paths = [];
+  let checks = 0;
+  const nextProof = "b".repeat(64);
+  const client = createAuthClient({ cryptoImpl: webcrypto, fetchImpl: async (url, options) => {
+    const path = new URL(url).pathname;
+    paths.push(path);
+    if (path.endsWith("/session")) {
+      checks += 1;
+      return response({ ...member, csrf_token: checks === 1 ? CSRF : nextProof });
+    }
+    assert.equal(options.credentials, "include");
+    assert.equal(options.headers["x-amz-content-sha256"], createHash("sha256").update(options.body).digest("hex"));
+    if (path.endsWith("/preview")) {
+      assert.equal(options.headers["X-Woonari-CSRF"], CSRF);
+      assert.deepEqual(JSON.parse(options.body), { service_id: "daily", birth: { year: 1990 } });
+      payload.birth.year = 1991;
+      return response(chart);
+    }
+    assert.equal(options.headers["X-Woonari-CSRF"], nextProof);
+    assert.deepEqual(JSON.parse(options.body), { birth: { year: 1990 }, target_date: "2027-01-01", include_ai: true });
+    return response(reading);
+  } });
+  assert.deepEqual(await client.readFortune(service, payload, { ownerId: "owner-a", onPreview: (value) => {
+    paths.push("render preview");
+    assert.deepEqual(value, { saju: chart });
+  } }), reading);
+  assert.deepEqual(paths, [
+    "/v1/auth/browser/session", "/v1/saju/preview", "/v1/auth/browser/session",
+    "render preview", "/v1/fortunes/daily", "/v1/auth/browser/session",
+  ]);
+});
+
+test("a changed account never sees a stale preview or a finished reading", async () => {
+  for (const changedAt of [2, 3]) {
+    const service = { id: "daily", path: "/v1/fortunes/daily" };
+    let checks = 0, previews = 0, readings = 0;
+    const client = createAuthClient({ cryptoImpl: webcrypto, fetchImpl: async (url) => {
+      if (url.endsWith("/session")) {
+        checks += 1;
+        return response(checks === changedAt ? { ...member, user: { id: "owner-b" } } : member);
+      }
+      if (url.endsWith("/preview")) return response({ pillars: {} });
+      readings += 1;
+      return response({ content: "풀이", result: { kind: "daily" } });
+    } });
+    await assert.rejects(client.readFortune(service, { birth: {} }, { ownerId: "owner-a", onPreview: () => { previews += 1; } }),
+      { code: "account_changed" });
+    assert.equal(previews, changedAt === 2 ? 0 : 1);
+    assert.equal(readings, changedAt === 2 ? 0 : 1);
+  }
+});
+
+test("a calculation-only response is never displayed as an AI reading", async () => {
+  const service = { id: "daily", path: "/v1/fortunes/daily" };
+  let readings = 0;
+  const client = createAuthClient({ cryptoImpl: webcrypto, fetchImpl: async (url) => {
+    if (url.endsWith("/session")) return response(member);
+    if (url.endsWith("/preview")) return response({ pillars: {} });
+    readings += 1;
+    return response({ content: null, result: { kind: "daily" } });
+  } });
+  await assert.rejects(client.readFortune(service, { birth: {} }, { ownerId: "owner-a", onPreview: () => {} }),
+    { code: "invalid_response" });
+  assert.equal(readings, 1);
+});
+
 test("fortune context renews a renewable session once using fresh locked proof", async () => {
   const calls = [];
   const renewable = { ...anonymous, csrf_token: "b".repeat(64), refresh_available: true };

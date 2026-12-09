@@ -50,6 +50,14 @@ function fixture(changes = {}) {
     calculateSaju: async (value, options) => { calls.preview.push({ value, options }); return saju(); },
     calculateSajuPair: async (value, partner, options) => { calls.pair.push({ value, partner, options }); return { saju: saju(), partner_saju: saju() }; },
     fortune: async (service, payload, options) => { calls.fortune.push({ service, payload, options }); return fortune(); },
+    async readFortune(service, payload, { ownerId, signal, onPreview }) {
+      const options = { serviceId: service.id, ownerId, signal };
+      const preview = payload.partner
+        ? await client.calculateSajuPair(payload.birth, payload.partner, options)
+        : { saju: await client.calculateSaju(payload.birth, options) };
+      await onPreview(preview);
+      return client.fortune(service, payload, { ownerId, signal });
+    },
     ...changes,
   };
   const controller = createFortuneDialog({ document, client, mascotUrl: "/mascot.png", onLogin: () => { calls.login += 1; },
@@ -58,8 +66,7 @@ function fixture(changes = {}) {
   const picker = (who) => document.elements.find((node) => node.attributes["data-person"] === who);
   const inside = (who, name) => descendants(picker(who)).find((node) => hasClass(node, name));
   const fields = (who) => Object.fromEntries(descendants(picker(who)).filter((node) => node.name).map((node) => [node.name, node]));
-  return { document, calls, controller, find, picker, inside, fields,
-    submit: (mode = "reading") => find("fortune-form").emit("submit", { submitter: { value: mode } }) };
+  return { document, calls, controller, find, picker, inside, fields, submit: () => find("fortune-form").emit("submit") };
 }
 async function until(predicate) {
   for (let index = 0; index < 60 && !predicate(); index += 1) await Promise.resolve();
@@ -140,6 +147,7 @@ test("preview must succeed before one generation; its exact frozen Birth remains
   assert.match(actual.find("fortune-preview").textContent, /본인의 만세력.*庚午\(경오\).*오행의 기운.*木 · 나무/);
   const { payload, options } = actual.calls.fortune[0];
   assert.equal(payload.birth, actual.calls.preview[0].value); assert.ok(Object.isFrozen(payload.birth)); assert.ok(Object.isFrozen(payload));
+  assert.equal(payload.include_ai, true);
   assert.equal(actual.calls.preview[0].options.serviceId, "daily"); assert.equal(options.ownerId, "owner-a");
   resolveFortune(fortune()); await pending;
   assert.deepEqual(order, ["preview", "fortune"]); assert.equal(actual.calls.fortune.length, 1);
@@ -284,44 +292,44 @@ test("a background family owner mismatch closes and cancels the current preview"
   assert.equal(actual.calls.fortune.length, 0);
 });
 
-test("all menu flows use one context and one service preview before one final request", async () => {
+test("all menus show one 운세 보기 action and request one preview followed by one AI result", async () => {
   for (const service of SERVICES) {
     const paired = serviceOptions(service).requiresPartner;
-    for (const mode of ["reading", "calculation"]) {
-      const calls = [];
-      const client = createAuthClient({ cryptoImpl: webcrypto, fetchImpl: async (url, options) => {
-        const path = new URL(url).pathname;
-        calls.push({ path, options });
-        if (path.endsWith("/fortune-context")) return response(context());
-        if (path.endsWith("/session")) return response(member);
-        if (path.endsWith("/profiles")) return response({ items: [profile] });
-        if (path.endsWith("/preview-pair")) return response({ saju: saju(), partner_saju: saju() });
-        if (path.endsWith("/preview")) return response(saju());
-        assert.equal(path, service.path);
-        assert.equal(actual.find("fortune-preview").hidden, false);
-        assert.equal(actual.find("fortune-preview").children.length, paired ? 2 : 1);
-        return response(fortune());
-      } });
-      const actual = fixture(client);
-      const opening = actual.controller.open(service.id);
-      assert.equal(actual.find("fortune-dialog").open, true);
-      assert.match(actual.find("fortune-progress").textContent, /로그인 상태를 확인/);
-      await opening;
-      await until(() => actual.inside("birth", "fortune-person-select").children.some(({ value }) => value === profile.id));
-      if (paired) await choose(actual, "partner", profile.id);
-      await actual.submit(mode);
-      assert.equal(actual.find("fortune-result").hidden, false);
-      const previewPath = paired ? "/v1/saju/preview-pair" : "/v1/saju/preview";
-      const session = "/v1/auth/browser/session";
-      assert.deepEqual(calls.map(({ path }) => path), ["/v1/auth/browser/me/fortune-context", session, "/v1/auth/browser/me/profiles",
-        session, previewPath, session, session, service.path, session]);
-      const posts = calls.filter(({ options }) => options.method === "POST").map(({ options }) => JSON.parse(options.body));
-      assert.deepEqual(posts[0], { service_id: service.id, birth, ...(paired ? { partner: profile.birth } : {}) });
-      assert.deepEqual(posts[1].birth, birth);
-      assert.deepEqual(posts[1].partner, paired ? profile.birth : undefined);
-      assert.equal(posts[1].include_ai, mode === "reading");
-      actual.controller.close();
-    }
+    const calls = [];
+    const client = createAuthClient({ cryptoImpl: webcrypto, fetchImpl: async (url, options) => {
+      const path = new URL(url).pathname;
+      calls.push({ path, options });
+      if (path.endsWith("/fortune-context")) return response(context());
+      if (path.endsWith("/session")) return response(member);
+      if (path.endsWith("/profiles")) return response({ items: [profile] });
+      if (path.endsWith("/preview-pair")) return response({ saju: saju(), partner_saju: saju() });
+      if (path.endsWith("/preview")) return response(saju());
+      assert.equal(path, service.path);
+      assert.equal(actual.find("fortune-preview").hidden, false);
+      assert.equal(actual.find("fortune-preview").children.length, paired ? 2 : 1);
+      return response(fortune());
+    } });
+    const actual = fixture(client);
+    const opening = actual.controller.open(service.id);
+    assert.equal(actual.find("fortune-dialog").open, true);
+    assert.match(actual.find("fortune-progress").textContent, /로그인 상태를 확인/);
+    await opening;
+    await until(() => actual.inside("birth", "fortune-person-select").children.some(({ value }) => value === profile.id));
+    const actions = descendants(actual.find("fortune-form")).filter((element) => element.type === "submit");
+    assert.deepEqual(actions.map((element) => element.textContent), ["운세 보기"]);
+    if (paired) await choose(actual, "partner", profile.id);
+    await actual.submit();
+    assert.equal(actual.find("fortune-result").hidden, false);
+    const previewPath = paired ? "/v1/saju/preview-pair" : "/v1/saju/preview";
+    const session = "/v1/auth/browser/session";
+    assert.deepEqual(calls.map(({ path }) => path), ["/v1/auth/browser/me/fortune-context", session, "/v1/auth/browser/me/profiles",
+      session, previewPath, session, service.path, session]);
+    const posts = calls.filter(({ options }) => options.method === "POST").map(({ options }) => JSON.parse(options.body));
+    assert.deepEqual(posts[0], { service_id: service.id, birth, ...(paired ? { partner: profile.birth } : {}) });
+    assert.deepEqual(posts[1].birth, birth);
+    assert.deepEqual(posts[1].partner, paired ? profile.birth : undefined);
+    assert.equal(posts[1].include_ai, true);
+    actual.controller.close();
   }
 });
 

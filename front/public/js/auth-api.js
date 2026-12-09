@@ -292,13 +292,9 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
     return `/v1/auth/browser/me/profiles/${id}`;
   }
 
-  async function calculationRequest(path, payload, { ownerId, signal, timeoutMs: calculationTimeout = timeoutMs } = {}) {
-    if (!CALCULATION_PATHS.has(path)) throw new AuthApiError("선택한 운세를 다시 확인해 주세요.", "unknown_service");
+  function startCalculation(ownerId, signal) {
     if (typeof ownerId !== "string" || !ownerId) throw new AuthApiError("로그인 후 운세를 선택해 주세요.", "invalid_owner_context", 401);
-    // Freeze the input before waiting for another tab's refresh; the preview
-    // and model request must not pick up later edits to the caller's object.
-    const snapshot = JSON.parse(JSON.stringify(payload));
-    const proof = await withSessionLock(async () => {
+    return withSessionLock(async () => {
       if (signal?.aborted) throw new DOMException("요청을 닫았습니다.", "AbortError");
       let current = await rawSession({ signal });
       if (!current.authenticated && current.refresh_available) {
@@ -309,20 +305,67 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
       sameOwner(current, ownerId); lastSession = current;
       return current.csrf_token;
     });
-    if (signal?.aborted) throw new DOMException("요청을 닫았습니다.", "AbortError");
-    // Do not hold the refresh/logout lock while Bedrock is generating prose.
-    // A rejected, timed-out or interrupted POST is never automatically replayed.
-    const result = await request(path, { method: "POST", payload: snapshot, csrf: proof, signal,
-      requestTimeoutMs: Math.min(REQUEST_TIMEOUT_MS, Math.max(1, calculationTimeout)) });
+  }
+
+  async function checkCalculationOwner(ownerId, signal) {
     const current = await session({ signal });
     if (!current.authenticated) throw new AuthApiError("로그인 상태가 바뀌었어요. 다시 로그인해 주세요.", "unauthorized", 401);
     sameOwner(current, ownerId);
+    return current.csrf_token;
+  }
+
+  function postCalculation(path, payload, csrf, { signal, timeoutMs: calculationTimeout = timeoutMs } = {}) {
+    if (!CALCULATION_PATHS.has(path)) throw new AuthApiError("선택한 운세를 다시 확인해 주세요.", "unknown_service");
+    if (signal?.aborted) throw new DOMException("요청을 닫았습니다.", "AbortError");
+    // Do not hold the refresh/logout lock while Bedrock is generating prose.
+    // A rejected, timed-out or interrupted POST is never automatically replayed.
+    return request(path, { method: "POST", payload, csrf, signal,
+      requestTimeoutMs: Math.min(REQUEST_TIMEOUT_MS, Math.max(1, calculationTimeout)) });
+  }
+
+  async function calculationRequest(path, payload, { ownerId, signal, timeoutMs: calculationTimeout } = {}) {
+    if (!CALCULATION_PATHS.has(path)) throw new AuthApiError("선택한 운세를 다시 확인해 주세요.", "unknown_service");
+    const snapshot = JSON.parse(JSON.stringify(payload));
+    const proof = await startCalculation(ownerId, signal);
+    const result = await postCalculation(path, snapshot, proof, { signal, timeoutMs: calculationTimeout });
+    await checkCalculationOwner(ownerId, signal);
     return result;
+  }
+
+  async function readFortune(service, payload, { ownerId, signal, onPreview, timeoutMs: readingTimeout = REQUEST_TIMEOUT_MS } = {}) {
+    const selected = findService(service?.id);
+    if (!selected || selected.path !== service.path) {
+      throw new AuthApiError("선택한 운세를 다시 확인해 주세요.", "unknown_service");
+    }
+    // Keep both protected requests tied to the same input even while the UI waits.
+    const snapshot = JSON.parse(JSON.stringify({ ...payload, include_ai: true }));
+    const paired = serviceOptions(selected).requiresPartner;
+    const previewInput = { service_id: selected.id, birth: snapshot.birth };
+    if (paired) previewInput.partner = snapshot.partner;
+    const proof = await startCalculation(ownerId, signal);
+    const calculated = await postCalculation(paired ? "/v1/saju/preview-pair" : "/v1/saju/preview", previewInput, proof, { signal });
+    const readingProof = await checkCalculationOwner(ownerId, signal);
+    const preview = paired ? calculated : { saju: calculated };
+    if (!overviewObject(preview?.saju) || (paired && !overviewObject(preview.partner_saju))) throw invalidResponse();
+    onPreview(preview);
+    const reading = await requestFortune(selected, snapshot, {
+      signal, timeoutMs: readingTimeout,
+      authenticatedRequest: async (path, body, options) => {
+        const result = await postCalculation(path, body, readingProof, options);
+        await checkCalculationOwner(ownerId, signal);
+        return result;
+      },
+    });
+    if (typeof reading.content !== "string" || !reading.content.trim()) {
+      throw new FortuneApiError("운세 풀이를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.", "invalid_response");
+    }
+    return reading;
   }
 
   return {
     async providers(options) { return readProviders(await request("/v1/auth/browser/providers", options)); },
     session,
+    readFortune,
     memberOverview(options) { return profileContext("/v1/auth/browser/me/overview", readMemberOverview, options); },
     fortuneContext(options) { return profileContext("/v1/auth/browser/me/fortune-context", readMemberProfileContext, options); },
     async logout(csrf, options = {}) {

@@ -72,7 +72,7 @@ function birthFromForm(data, prefix, name) {
   return { year, month, day, hour, minute, calendar, leap_month: leapMonth, gender };
 }
 
-export function buildFortuneRequest(service, data, includeAI = true) {
+export function buildFortuneRequest(service, data) {
   const options = serviceOptions(service);
   const birth = birthFromForm(data, "birth", "본인");
   if (options.solarOnly && birth.calendar !== "solar") {
@@ -93,7 +93,7 @@ export function buildFortuneRequest(service, data, includeAI = true) {
       throw new FortuneInputError("존재하는 조회 날짜를 입력해 주세요.", "target_date");
     }
   }
-  const request = { birth, target_date: target, include_ai: Boolean(includeAI) };
+  const request = { birth, target_date: target, include_ai: true };
   if (options.requiresPartner) request.partner = birthFromForm(data, "partner", "상대방");
   if (options.extraParameters) request.parameters = {};
   return request;
@@ -206,9 +206,8 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
   yearInput.min = 1900; yearInput.max = 2050; yearInput.required = true; yearInput.setAttribute("inputmode", "numeric"); yearLabel.append(yearInput);
   targets.append(dateLabel, yearLabel);
   const actions = node("div", "fortune-form-actions");
-  const reading = node("button", "btn btn-primary", "운세 풀이 보기"); reading.type = "submit"; reading.name = "reading_mode"; reading.value = "reading";
-  const calculation = node("button", "btn btn-ghost", "계산만 확인"); calculation.type = "submit"; calculation.name = "reading_mode"; calculation.value = "calculation";
-  actions.append(reading, calculation);
+  const reading = node("button", "btn btn-primary", "운세 보기"); reading.type = "submit";
+  actions.append(reading);
   form.append(birthPicker.element, partnerPicker.element, listNote, listRetry, targets,
     node("p", "privacy-note", "직접 입력한 사주는 이번 풀이에만 사용해요. 저장된 사주는 내 사주·만세력에서 수정할 수 있어요."), actions);
   const progress = node("div", "fortune-progress"); progress.hidden = true; progress.setAttribute("role", "status"); progress.setAttribute("aria-live", "polite");
@@ -219,7 +218,7 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
   function setBusy(busy, message = "") {
     for (const timer of progressTimers) clearTimeout(timer); progressTimers = [];
     form.setAttribute("aria-busy", String(busy)); birthPicker.setBusy(busy); partnerPicker.setBusy(busy);
-    targets.disabled = busy; reading.disabled = busy; calculation.disabled = busy;
+    targets.disabled = busy; reading.disabled = busy;
     listRetry.disabled = busy || !!profilesController; again.disabled = busy; progress.hidden = !busy;
     progressText.textContent = message;
   }
@@ -293,7 +292,7 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
         for (const [key, value] of Object.entries(person.birth)) values.set(`${prefix}_${key}`, key === "leap_month" ? value ? "on" : "" : String(value));
       }
       values.set("target_date", dateInput.value); values.set("target_year", yearInput.value);
-      payload = buildFortuneRequest(currentService, values, event.submitter?.value !== "calculation");
+      payload = buildFortuneRequest(currentService, values);
     } catch (value) {
       showError(value);
       if (value.field === "target_date") dateInput.focus();
@@ -306,18 +305,20 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
     payload.birth = Object.freeze({ ...payload.birth }); if (payload.partner) payload.partner = Object.freeze({ ...payload.partner }); Object.freeze(payload);
     setBusy(true, "선택한 사주로 만세력을 계산하고 있어요.");
     try {
-      const options = { serviceId: currentService.id, ownerId: requestOwner, signal: controller.signal };
-      const calculations = payload.partner
-        ? await client.calculateSajuPair(payload.birth, payload.partner, options)
-        : { saju: await client.calculateSaju(payload.birth, options) };
-      if (!valid(revision, controller)) return;
-      preview.replaceChildren(renderMemberSaju(calculations.saju, document, { title: `${selected.name}의 만세력` }),
-        ...(paired ? [renderMemberSaju(calculations.partner_saju, document, { title: `${paired.name}의 만세력` })] : []));
-      preview.hidden = false; form.hidden = true; content.scrollTop = 0;
-      progressText.textContent = payload.include_ai ? "이 사주를 바탕으로 풀이를 쓰고 있어요. 아래에서 만세력과 오행을 먼저 살펴보세요." : "계산 결과를 준비하고 있어요.";
-      progressTimers = [setTimeout(() => { progressText.textContent = "나를 위한 풀이를 조금 더 살펴보고 있어요. 만세력과 오행을 보며 잠시 기다려 주세요."; }, 25000),
-        setTimeout(() => { progressText.textContent = "풀이가 길어지고 있어요. 이 화면에서 잠시만 더 기다려 주세요."; }, 65000)];
-      const result = await client.fortune(currentService, payload, { ownerId: requestOwner, signal: controller.signal });
+      const result = await client.readFortune(currentService, payload, {
+        ownerId: requestOwner, signal: controller.signal,
+        onPreview(calculations) {
+          if (!valid(revision, controller) || ownerId !== requestOwner) {
+            throw new DOMException("요청을 닫았습니다.", "AbortError");
+          }
+          preview.replaceChildren(renderMemberSaju(calculations.saju, document, { title: `${selected.name}의 만세력` }),
+            ...(paired ? [renderMemberSaju(calculations.partner_saju, document, { title: `${paired.name}의 만세력` })] : []));
+          preview.hidden = false; form.hidden = true; content.scrollTop = 0;
+          progressText.textContent = "이 사주를 바탕으로 풀이를 쓰고 있어요. 아래에서 만세력과 오행을 먼저 살펴보세요.";
+          progressTimers = [setTimeout(() => { progressText.textContent = "나를 위한 풀이를 조금 더 살펴보고 있어요. 만세력과 오행을 보며 잠시 기다려 주세요."; }, 25000),
+            setTimeout(() => { progressText.textContent = "풀이가 길어지고 있어요. 이 화면에서 잠시만 더 기다려 주세요."; }, 65000)];
+        },
+      });
       if (!valid(revision, controller)) return;
       resultBox.replaceChildren(node("p", "fortune-selected-name", `${selected.name}${paired ? ` · ${paired.name}` : ""}의 운세`), renderFortuneResult(result, currentService, document));
       resultBox.hidden = false; preview.hidden = true; form.hidden = true; again.hidden = false;

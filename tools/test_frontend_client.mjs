@@ -99,8 +99,19 @@ test("a raw fortune call cannot fall back to anonymous fetch", async () => {
   assert.equal(calls, 0);
 });
 
-test("calculation mode never turns include_ai back on", () => {
-  assert.equal(buildFortuneRequest(findService("daily"), values(), false).include_ai, false);
+test("the public form always requests AI and an explicit diagnostic request may still disable it", async () => {
+  const service = findService("daily");
+  const payload = buildFortuneRequest(service, values({ reading_mode: "calculation" }));
+  assert.equal(payload.include_ai, true);
+  const diagnostic = { ...result, content: null };
+  let calls = 0;
+  const computed = await requestFortune(service, { ...payload, include_ai: false }, { fetchImpl: async (_url, options) => {
+    calls += 1;
+    assert.equal(JSON.parse(options.body).include_ai, false);
+    return response(diagnostic);
+  } });
+  assert.equal(calls, 1);
+  assert.deepEqual(computed, diagnostic);
 });
 
 test("only the paired service requires partner birth values", () => {
