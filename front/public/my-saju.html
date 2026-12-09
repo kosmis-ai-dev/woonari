@@ -8,15 +8,33 @@
     <meta name="theme-color" content="#F6D9DE" />
     <link rel="icon" type="image/png" href="/images/logo-140.png" />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+    <link rel="stylesheet" media="print" data-member-font href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600&family=Gowun+Dodum&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" media="print" data-member-font href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@300;400;500;600&amp;family=Gowun+Dodum&amp;display=swap" />
     <link rel="stylesheet" href="/css/style.css" />
     <title>내 사주·만세력 · 운아리</title>
   </head>
   <body>
-    <div id="member-app"></div>
+    <div id="member-app">
+      <div class="site member-site">
+        <header class="topbar">
+          <div class="brand-lockup brand-lockup--sm" aria-label="운아리 woonari">
+            <span class="brand-ko" lang="ko">운아리</span>
+            <span class="brand-en" lang="en"><span>w</span><span class="brand-moon" aria-hidden="true" title="o"></span><span>onari</span></span>
+          </div>
+          <div class="topbar-actions">
+            <img class="member-header-mascot" src="/images/mascot.png" alt="" width="42" height="42" decoding="async" />
+            <div data-auth-container></div>
+          </div>
+        </header>
+        <p class="auth-feedback" data-auth-notice role="status" hidden></p>
+        <main class="member-main">
+          <h1 class="member-title">내 사주·만세력</h1>
+          <p class="member-status" role="status">로그인 상태를 확인하고 있어요.</p>
+        </main>
+      </div>
+    </div>
     <script type="module" src="/js/my-saju.js"></script>
   </body>
 </html>

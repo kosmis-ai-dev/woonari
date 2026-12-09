@@ -5,12 +5,28 @@
   "repository": "https://github.com/kosmis-ai-dev/woonari.git",
   "branch": "import/asp-python-20261103",
   "scope": "Python API, reviewed standalone frontend and infrastructure template, source-derived rules, frozen provenance, tests, tools and project board. Original ASP, legacy site assets, dependencies, builds and private settings are excluded.",
-  "files": 412,
-  "bytes": 63494888,
+  "files": 414,
+  "bytes": 63501294,
   "asp_files": 0,
   "credential_values_stored_in_report": false,
   "original_source_modified": false,
-  "redacted_files": [],
+  "redacted_files": [
+    {
+      "path": ".project/changes/CR-044.json",
+      "lines": 37,
+      "findings": [
+        {
+          "kind": "service_host",
+          "line": 4
+        },
+        {
+          "kind": "service_host",
+          "line": 4
+        }
+      ],
+      "published_sha256": "fd188774ab77e9fbcc6823ba0bf2ab230ce90c620031f1bd86c4e27d4709d9d3"
+    }
+  ],
   "excluded": [
     {
       "path": ".DS_Store",

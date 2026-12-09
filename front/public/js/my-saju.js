@@ -1,9 +1,7 @@
 /** CR-038 / T-063: owner-scoped saju profiles, summaries and Manse graphics. */
-import { brandMark } from "./brand.js";
 import { AuthApiError, createAuthClient, startFrontend } from "./auth-api.js";
 import { createAuthUI } from "./auth-ui.js";
 import { createMemberBirthForm, readMemberBirth, readRelatedProfile } from "./member-form.js";
-const MASCOT = new URL("../images/mascot.png", import.meta.url).href;
 import { renderMemberSaju } from "./saju-view.js";
 export { renderMemberSaju } from "./saju-view.js";
 
@@ -14,10 +12,10 @@ function node(document, tag, className, text) {
   return element;
 }
 
-export function createMemberPage({ container, document = globalThis.document, client,
+export function createMemberPage({ container, document = globalThis.document, client, heading, statusElement,
   onLogin = () => {}, onSessionExpired = () => {}, onVerifiedSession = () => {} } = {}) {
-  const title = node(document, "h1", "member-title", "내 사주·만세력");
-  const status = node(document, "p", "member-status", "로그인 상태를 확인하고 있어요.");
+  const title = heading ?? node(document, "h1", "member-title", "내 사주·만세력");
+  const status = statusElement ?? node(document, "p", "member-status", "로그인 상태를 확인하고 있어요.");
   status.setAttribute("role", "status");
   const error = node(document, "p", "auth-error member-error"); error.hidden = true;
   error.setAttribute("role", "alert"); error.setAttribute("tabindex", "-1");
@@ -321,16 +319,20 @@ export function createMemberPage({ container, document = globalThis.document, cl
 
 function mountMemberPage() {
   const app = document.querySelector("#member-app");
-  app.innerHTML = `<div class="site member-site"><header class="topbar">${brandMark({ size: "sm" })}
-    <div class="topbar-actions"><img class="member-header-mascot" src="${MASCOT}" alt="" width="42" height="42" /><div data-auth-container></div></div></header>
-    <p class="auth-feedback" data-auth-notice role="status" hidden></p><main class="member-main"></main></div>`;
+  const container = app.querySelector("main");
   const client = createAuthClient();
   let auth;
-  const page = createMemberPage({ container: app.querySelector("main"), client,
+  const page = createMemberPage({ container, client, heading: container.querySelector(".member-title"),
+    statusElement: container.querySelector(".member-status"),
     onLogin: () => auth.open(), onSessionExpired: () => auth.expireSession(),
     onVerifiedSession: (value) => auth.confirmSession(value) });
   auth = createAuthUI({ container: app.querySelector("[data-auth-container]"), noticeElement: app.querySelector("[data-auth-notice]"), client,
     onSessionChange: (value) => { void page.updateSession(value); } });
+  for (const link of document.querySelectorAll("[data-member-font]")) {
+    const applyFont = () => { link.media = "all"; };
+    if (link.sheet) applyFont();
+    else link.addEventListener("load", applyFont, { once: true });
+  }
 }
 
 if (typeof globalThis.document !== "undefined") {

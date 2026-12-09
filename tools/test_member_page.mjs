@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, webcrypto } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { AuthApiError, createAuthClient, startFrontend } from "../front/public/js/auth-api.js";
@@ -26,6 +26,16 @@ function locks() {
     const result = pending.then(work); pending = result.catch(() => {}); return result;
   } };
 }
+
+test("initial member HTML renders its heading and loading status with no blocking remote font CSS", () => {
+  const html = readFileSync(new URL("../front/public/my-saju.html", import.meta.url), "utf8");
+  const memberMain = html.match(/<main\b[^>]*>[\s\S]*?<\/main>/)?.[0];
+  assert.match(memberMain, /<h1\b[^>]*>내 사주·만세력<\/h1>/);
+  assert.match(memberMain, /<p\b[^>]*role="status"[^>]*>로그인 상태를 확인하고 있어요\.<\/p>/);
+  const remoteStyles = [...html.matchAll(/<link\b[^>]*>/g)].map(([tag]) => tag)
+    .filter((tag) => tag.includes('rel="stylesheet"') && tag.includes('href="https://'));
+  for (const sheet of remoteStyles) assert.match(sheet, /\bmedia="print"/);
+});
 
 test("www canonicalization happens before any page/auth initialization", () => {
   let apiCalls = 0, destination;

@@ -1,0 +1,36 @@
+{
+  "id": "CR-044",
+  "title": "마이페이지 첫 화면 즉시 표시",
+  "request": "[http://REDACTED_SERVICE_HOST:5178/my-saju.html](http://REDACTED_SERVICE_HOST:5178/my-saju.html)\n\n페이지는 그냥 3초안에 떠야 하는거 아닌가?",
+  "summary": "마이페이지의 제목과 로그인 확인 상태는 최초 HTML에 포함하고 외부 글꼴은 표시를 막지 않도록 적용한다. 로그인 확인 및 저장된 사주·만세력 불러오기는 현재의 비동기 흐름을 사용한다.",
+  "status": "done",
+  "impact": {
+    "features": [
+      "F16"
+    ],
+    "verifyFeatures": [],
+    "tasksAdded": [
+      "T-074"
+    ],
+    "tasksReworked": [],
+    "tasksUpdated": [],
+    "tasksVerify": [],
+    "planChanged": false
+  },
+  "createdAt": "2026-12-09",
+  "updatedAt": "2026-12-09",
+  "history": [
+    {
+      "date": "2026-12-09",
+      "by": "ai",
+      "change": "CR-044",
+      "text": "로컬 마이페이지의 외부 글꼴과 인증 응답을 첫 화면에서 분리하는 작업에 착수했다."
+    },
+    {
+      "date": "2026-12-09",
+      "by": "ai",
+      "change": "CR-044",
+      "text": "Chromium 로컬 재현에서 원래 외부 글꼴 CSS를 5초 지연하자 첫 콘텐츠가 5.28초에 표시됐다. 수정 후 390px에서 글꼴 CSS·로그인 응답 동시 5초 지연 시 첫 표시 0.19초, 세션 요청 0.24초 및 1회, 320px에서 회원 모듈만 5초 지연 시 첫 표시 0.19초와 가로 넘침 없음, 모듈 시작 후에도 제목 1개·마스코트 표시 확인. 프런트 Node 98건·배포 및 게시 검사 226건·Vite 빌드 통과."
+    }
+  ]
+}
