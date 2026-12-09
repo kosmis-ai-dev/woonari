@@ -1,0 +1,742 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Woonari CR-042 T-071 fck-nat egress for two dedicated Lambda subnets using one replaceable EC2 instance and a fixed public interface.",
+  "Metadata": {
+    "AWSToolsMetrics": {
+      "AWSAgentToolkit": "aws-cloudformation@3"
+    },
+    "com.aws.cloudformation.Context": {
+      "arch": "Two private Lambda route tables target one AZ-local EC2 NAT instance via a persistent ENI and one EIP.",
+      "must": [
+        "Keep the deployment account, VPC and NAT image verified by the Woonari deploy tool."
+      ],
+      "ref": [
+        {
+          "at": "docs/browser-login.md",
+          "has": "Woonari authentication network and rollback scope"
+        }
+      ]
+    }
+  },
+  "Parameters": {
+    "VpcId": {
+      "Type": "AWS::EC2::VPC::Id"
+    },
+    "PublicSubnetId": {
+      "Type": "AWS::EC2::Subnet::Id",
+      "Description": "Existing public subnet in AvailabilityZoneA with an Internet Gateway route."
+    },
+    "AmiId": {
+      "Type": "AWS::EC2::Image::Id",
+      "Description": "Verified fck-nat v1.4 AL2023 ARM64 EBS AMI in the deployment region."
+    },
+    "AvailabilityZoneA": {
+      "Type": "AWS::EC2::AvailabilityZone::Name"
+    },
+    "PrivateCidrA": {
+      "Type": "String",
+      "AllowedPattern": "(10\\.[0-9]{1,3}\\.[0-9]{1,3}|172\\.(1[6-9]|2[0-9]|3[01])\\.[0-9]{1,3}|192\\.168\\.[0-9]{1,3})\\.0/24",
+      "ConstraintDescription": "Use an available private IPv4 /24 in the existing VPC."
+    },
+    "AvailabilityZoneB": {
+      "Type": "AWS::EC2::AvailabilityZone::Name"
+    },
+    "PrivateCidrB": {
+      "Type": "String",
+      "AllowedPattern": "(10\\.[0-9]{1,3}\\.[0-9]{1,3}|172\\.(1[6-9]|2[0-9]|3[01])\\.[0-9]{1,3}|192\\.168\\.[0-9]{1,3})\\.0/24",
+      "ConstraintDescription": "Use an available private IPv4 /24 in the existing VPC."
+    }
+  },
+  "Rules": {
+    "DistinctLambdaNetworks": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "AvailabilityZoneA"
+                  },
+                  {
+                    "Ref": "AvailabilityZoneB"
+                  }
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Lambda subnets must use different availability zones."
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "PrivateCidrA"
+                  },
+                  {
+                    "Ref": "PrivateCidrB"
+                  }
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "The Lambda subnets must use different IPv4 blocks."
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "PrivateSubnetA": {
+      "Type": "AWS::EC2::Subnet",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Separate Lambda egress from the existing shared database route table.",
+          "must": [
+            "Private IPv4 space validated against the VPC and existing subnets before apply."
+          ]
+        }
+      },
+      "Properties": {
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "AvailabilityZone": {
+          "Ref": "AvailabilityZoneA"
+        },
+        "CidrBlock": {
+          "Ref": "PrivateCidrA"
+        },
+        "MapPublicIpOnLaunch": false,
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "woonari"
+          },
+          {
+            "Key": "Component",
+            "Value": "fck-nat"
+          },
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-lambda-private-a"
+            }
+          }
+        ]
+      }
+    },
+    "RouteTableA": {
+      "Type": "AWS::EC2::RouteTable",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Only the new Lambda subnet uses this route table.",
+          "must": [
+            "Associate S3 and DynamoDB gateway endpoints before moving Lambda."
+          ]
+        }
+      },
+      "Properties": {
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "woonari"
+          },
+          {
+            "Key": "Component",
+            "Value": "fck-nat"
+          },
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-lambda-private-rt-a"
+            }
+          }
+        ]
+      }
+    },
+    "RouteAssociationA": {
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Apply the dedicated outbound route to the matching private subnet.",
+          "must": [
+            "The existing database subnet associations remain independent."
+          ]
+        }
+      },
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "RouteTableA"
+        },
+        "SubnetId": {
+          "Ref": "PrivateSubnetA"
+        }
+      }
+    },
+    "DefaultRouteA": {
+      "Type": "AWS::EC2::Route",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Send internet-bound IPv4 traffic to the stable primary ENI.",
+          "must": [
+            "Use this only on stack-owned Lambda route tables."
+          ]
+        }
+      },
+      "DependsOn": "NatAutoScalingGroup",
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "RouteTableA"
+        },
+        "DestinationCidrBlock": "0.0.0.0/0",
+        "NetworkInterfaceId": {
+          "Ref": "NatInterface"
+        }
+      }
+    },
+    "PrivateSubnetB": {
+      "Type": "AWS::EC2::Subnet",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Separate Lambda egress from the existing shared database route table.",
+          "must": [
+            "Private IPv4 space validated against the VPC and existing subnets before apply."
+          ]
+        }
+      },
+      "Properties": {
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "AvailabilityZone": {
+          "Ref": "AvailabilityZoneB"
+        },
+        "CidrBlock": {
+          "Ref": "PrivateCidrB"
+        },
+        "MapPublicIpOnLaunch": false,
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "woonari"
+          },
+          {
+            "Key": "Component",
+            "Value": "fck-nat"
+          },
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-lambda-private-b"
+            }
+          }
+        ]
+      }
+    },
+    "RouteTableB": {
+      "Type": "AWS::EC2::RouteTable",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Only the new Lambda subnet uses this route table.",
+          "must": [
+            "Associate S3 and DynamoDB gateway endpoints before moving Lambda."
+          ]
+        }
+      },
+      "Properties": {
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "woonari"
+          },
+          {
+            "Key": "Component",
+            "Value": "fck-nat"
+          },
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-lambda-private-rt-b"
+            }
+          }
+        ]
+      }
+    },
+    "RouteAssociationB": {
+      "Type": "AWS::EC2::SubnetRouteTableAssociation",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Apply the dedicated outbound route to the matching private subnet.",
+          "must": [
+            "The existing database subnet associations remain independent."
+          ]
+        }
+      },
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "RouteTableB"
+        },
+        "SubnetId": {
+          "Ref": "PrivateSubnetB"
+        }
+      }
+    },
+    "DefaultRouteB": {
+      "Type": "AWS::EC2::Route",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Send internet-bound IPv4 traffic to the stable primary ENI.",
+          "must": [
+            "Use this only on stack-owned Lambda route tables."
+          ]
+        }
+      },
+      "DependsOn": "NatAutoScalingGroup",
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "RouteTableB"
+        },
+        "DestinationCidrBlock": "0.0.0.0/0",
+        "NetworkInterfaceId": {
+          "Ref": "NatInterface"
+        }
+      }
+    },
+    "NatSecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Restrict forwarded HTTPS to the dedicated Lambda subnets and allow stateful return traffic.",
+          "must": [
+            "No inbound SSH or global ingress. SSM uses outbound TCP 443."
+          ]
+        }
+      },
+      "Properties": {
+        "GroupDescription": "Woonari Lambda HTTPS forwarding and SSM management",
+        "VpcId": {
+          "Ref": "VpcId"
+        },
+        "SecurityGroupIngress": [
+          {
+            "Description": "HTTPS forwarded from Lambda subnet A",
+            "IpProtocol": "tcp",
+            "FromPort": 443,
+            "ToPort": 443,
+            "CidrIp": {
+              "Ref": "PrivateCidrA"
+            }
+          },
+          {
+            "Description": "HTTPS forwarded from Lambda subnet B",
+            "IpProtocol": "tcp",
+            "FromPort": 443,
+            "ToPort": 443,
+            "CidrIp": {
+              "Ref": "PrivateCidrB"
+            }
+          }
+        ],
+        "SecurityGroupEgress": [
+          {
+            "Description": "HTTPS forwarding and SSM management",
+            "IpProtocol": "tcp",
+            "FromPort": 443,
+            "ToPort": 443,
+            "CidrIp": "0.0.0.0/0"
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "woonari"
+          },
+          {
+            "Key": "Component",
+            "Value": "fck-nat"
+          },
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-sg"
+            }
+          }
+        ]
+      }
+    },
+    "NatInterface": {
+      "Type": "AWS::EC2::NetworkInterface",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Keep NAT routes and the public address stable through instance replacement.",
+          "must": [
+            "Must remain in the Auto Scaling group's only AZ and survive instance termination."
+          ]
+        }
+      },
+      "Properties": {
+        "Description": "Persistent fck-nat primary network interface",
+        "SubnetId": {
+          "Ref": "PublicSubnetId"
+        },
+        "GroupSet": [
+          {
+            "Fn::GetAtt": [
+              "NatSecurityGroup",
+              "GroupId"
+            ]
+          }
+        ],
+        "SourceDestCheck": false,
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "woonari"
+          },
+          {
+            "Key": "Component",
+            "Value": "fck-nat"
+          },
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-eni"
+            }
+          }
+        ]
+      }
+    },
+    "NatAddress": {
+      "Type": "AWS::EC2::EIP",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Use one static public IPv4 address for internet egress.",
+          "must": [
+            "One address serves both private subnets."
+          ]
+        }
+      },
+      "Properties": {
+        "Domain": "vpc",
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "woonari"
+          },
+          {
+            "Key": "Component",
+            "Value": "fck-nat"
+          },
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-eip"
+            }
+          }
+        ]
+      }
+    },
+    "NatAddressAssociation": {
+      "Type": "AWS::EC2::EIPAssociation",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Give the stable primary ENI an EIP independently of the instance.",
+          "must": [
+            "The OS does not need EC2 write permissions to start forwarding."
+          ]
+        }
+      },
+      "Properties": {
+        "AllocationId": {
+          "Fn::GetAtt": [
+            "NatAddress",
+            "AllocationId"
+          ]
+        },
+        "NetworkInterfaceId": {
+          "Ref": "NatInterface"
+        }
+      }
+    },
+    "NatRole": {
+      "Type": "AWS::IAM::Role",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Provide access to Systems Manager for the operator's maintenance workflow.",
+          "must": [
+            "Use only SSM instance management permissions. The NAT instance does not change ENIs, IPs or routes."
+          ]
+        }
+      },
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              },
+              "Action": "sts:AssumeRole"
+            }
+          ]
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedEC2InstanceDefaultPolicy"
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "woonari"
+          },
+          {
+            "Key": "Component",
+            "Value": "fck-nat"
+          },
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-ssm-role"
+            }
+          }
+        ]
+      }
+    },
+    "NatProfile": {
+      "Type": "AWS::IAM::InstanceProfile",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Attach the SSM instance role to the NAT instance.",
+          "must": [
+            "Never add application or database credentials to this role."
+          ]
+        }
+      },
+      "Properties": {
+        "Roles": [
+          {
+            "Ref": "NatRole"
+          }
+        ]
+      }
+    },
+    "NatLaunchTemplate": {
+      "Type": "AWS::EC2::LaunchTemplate",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Run the official fck-nat image on an instance type eligible for the account plan, with a fixed ENI and EIP.",
+          "must": [
+            "LAUNCH must reuse the existing primary interface. Public IPv4 is supplied by the EIP association.",
+            "Use IMDSv2, encrypted disposable root volume and standard CPU credits."
+          ]
+        }
+      },
+      "Properties": {
+        "TagSpecifications": [
+          {
+            "ResourceType": "launch-template",
+            "Tags": [
+              {
+                "Key": "Project",
+                "Value": "woonari"
+              },
+              {
+                "Key": "Component",
+                "Value": "fck-nat"
+              },
+              {
+                "Key": "Name",
+                "Value": {
+                  "Fn::Sub": "${AWS::StackName}-launch-template"
+                }
+              }
+            ]
+          }
+        ],
+        "LaunchTemplateData": {
+          "ImageId": {
+            "Ref": "AmiId"
+          },
+          "InstanceType": "t4g.micro",
+          "IamInstanceProfile": {
+            "Name": {
+              "Ref": "NatProfile"
+            }
+          },
+          "MetadataOptions": {
+            "HttpEndpoint": "enabled",
+            "HttpTokens": "required",
+            "HttpPutResponseHopLimit": 1
+          },
+          "CreditSpecification": {
+            "CpuCredits": "standard"
+          },
+          "BlockDeviceMappings": [
+            {
+              "DeviceName": "/dev/xvda",
+              "Ebs": {
+                "DeleteOnTermination": true,
+                "Encrypted": true,
+                "VolumeSize": 8,
+                "VolumeType": "gp3"
+              }
+            }
+          ],
+          "NetworkInterfaces": [
+            {
+              "DeviceIndex": 0,
+              "DeleteOnTermination": false,
+              "NetworkInterfaceId": {
+                "Ref": "NatInterface"
+              }
+            }
+          ],
+          "TagSpecifications": [
+            {
+              "ResourceType": "volume",
+              "Tags": [
+                {
+                  "Key": "Project",
+                  "Value": "woonari"
+                },
+                {
+                  "Key": "Component",
+                  "Value": "fck-nat"
+                },
+                {
+                  "Key": "Name",
+                  "Value": {
+                    "Fn::Sub": "${AWS::StackName}-disk"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "NatAutoScalingGroup": {
+      "Type": "AWS::AutoScaling::AutoScalingGroup",
+      "Metadata": {
+        "com.aws.cloudformation.Context": {
+          "why": "Replace unhealthy EC2 capacity within a single AZ while reusing the fixed interface.",
+          "must": [
+            "One instance and a single AvailabilityZones entry without VPCZoneIdentifier are required for an existing primary ENI.",
+            "The interface can only attach to one instance at a time. Replacement interrupts outbound connections."
+          ]
+        }
+      },
+      "DependsOn": "NatAddressAssociation",
+      "UpdatePolicy": {
+        "AutoScalingRollingUpdate": {
+          "MaxBatchSize": 1,
+          "MinInstancesInService": 0
+        }
+      },
+      "Properties": {
+        "AvailabilityZones": [
+          {
+            "Ref": "AvailabilityZoneA"
+          }
+        ],
+        "MinSize": "1",
+        "MaxSize": "1",
+        "DesiredCapacity": "1",
+        "HealthCheckType": "EC2",
+        "HealthCheckGracePeriod": 120,
+        "InstanceMaintenancePolicy": {
+          "MinHealthyPercentage": 0,
+          "MaxHealthyPercentage": 100
+        },
+        "LaunchTemplate": {
+          "LaunchTemplateId": {
+            "Ref": "NatLaunchTemplate"
+          },
+          "Version": {
+            "Fn::GetAtt": [
+              "NatLaunchTemplate",
+              "LatestVersionNumber"
+            ]
+          }
+        },
+        "Tags": [
+          {
+            "Key": "Project",
+            "Value": "woonari",
+            "PropagateAtLaunch": true
+          },
+          {
+            "Key": "Component",
+            "Value": "fck-nat",
+            "PropagateAtLaunch": true
+          },
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${AWS::StackName}-instance"
+            },
+            "PropagateAtLaunch": true
+          }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "PrivateSubnetA": {
+      "Value": {
+        "Ref": "PrivateSubnetA"
+      }
+    },
+    "PrivateSubnetB": {
+      "Value": {
+        "Ref": "PrivateSubnetB"
+      }
+    },
+    "RouteTableA": {
+      "Value": {
+        "Ref": "RouteTableA"
+      }
+    },
+    "RouteTableB": {
+      "Value": {
+        "Ref": "RouteTableB"
+      }
+    },
+    "NatAutoScalingGroup": {
+      "Value": {
+        "Ref": "NatAutoScalingGroup"
+      }
+    },
+    "NatInterfaceId": {
+      "Value": {
+        "Ref": "NatInterface"
+      }
+    },
+    "NatAllocationId": {
+      "Value": {
+        "Fn::GetAtt": [
+          "NatAddress",
+          "AllocationId"
+        ]
+      }
+    },
+    "NatSecurityGroup": {
+      "Value": {
+        "Fn::GetAtt": [
+          "NatSecurityGroup",
+          "GroupId"
+        ]
+      }
+    }
+  }
+}

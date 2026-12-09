@@ -66,6 +66,8 @@ _HOST_REFERENCE = re.compile(
 # exact repository path, finding kind and literal bytes: a changed value or any
 # other credential in these modules must still pass through normal redaction.
 _PUBLIC_AUTH_LITERALS = {
+    # CR-042: the two IPv4 default routes and NAT HTTPS egress in this template.
+    ("infra/woonari-fck-nat.json", "service_host"): frozenset({b"0.0.0.0"}),
     # CR-041: reviewed CIDRs in the plan-only network tool. These are routing
     # constants, never a database host or a live credential.
     ("tools/api_auth_network.py", "service_host"): frozenset({b"10.0.0.0", b"0.0.0.0"}),

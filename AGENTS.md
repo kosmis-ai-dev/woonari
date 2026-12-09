@@ -44,6 +44,7 @@
 ## Lambda API (CR-028)
 
 - CR-041 운영 로그인은 사용자 지정 네이버만 우선 준비한다. 운영 콜백 등록과 전용 외부 통신 검증의 명시적 배포 기록이 없으면 새 API·필수 로그인 프론트를 운영에 전환하지 않는다. 새 NAT/EIP·Lambda 전용 서브넷/라우팅은 기존 CR-028 범위 밖의 별도 검토안이며 승인 전에 생성하지 않는다. DB의 기존 공유 라우팅·규칙·Bedrock/DynamoDB·원장은 보존한다.
+- CR-042 사용자 지정 외부 IPv4 경로는 시드니 `woonari-fck-nat` 스택의 Free 플랜 지원 `t4g.micro` 1대와 고정 ENI/EIP다. Lambda 전용 private 서브넷 두 곳에서만 NAT 경로를 사용한다. 전용 배포 기록 `api.json`의 `fck_nat`과 실제 ENI·라우트·엔드포인트 연결을 확인하고 배포하며, 경로가 다르면 배포를 중단한다. 기존 DB 공유 경로, Bedrock private DNS 및 S3·DynamoDB 게이트웨이 경로를 보존한다. 적용과 복구는 `docs/fck-nat.md`를 따른다.
 
 - 배포·상태는 `python_api/.venv/bin/python tools/api_deploy.py deploy|status`로 관리한다. 전용 계정의 Sydney Lambda와 AWS_IAM Function URL을 별도 CloudFront OAC로 연결하고 `api.woonari.com`만 API DNS로 사용한다. 원본 URL의 익명 접근은 허용하지 않는다.
 - 승인된 네트워크는 기존 private subnet 두 곳, Lambda 전용 보안그룹에서 기존 DB TCP3306, Bedrock 전용 인터페이스 엔드포인트 TCP443 및 DynamoDB 게이트웨이다. DB의 다른 기존 규칙은 유지한다.

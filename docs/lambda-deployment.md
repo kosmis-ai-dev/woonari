@@ -61,6 +61,8 @@ localStorage·sessionStorage에 저장하지 않습니다. CORS는 API 인증 �
 
 ## DB·AI 네트워크
 
+CR-042의 운영 외부 HTTPS 경로는 [fck-nat 구성](fck-nat.md)을 따른다. `api.json`에 `fck_nat`이 있으면 배포 도구는 기록된 두 Lambda 서브넷과 해당 라우트·ENI, S3·DynamoDB·Bedrock 엔드포인트를 확인한다. 아래 기본 경로가 없는 서브넷 선택은 CR-042 설정이 없는 환경의 절차다.
+
 배포 도구는 Python 설정의 DB 호스트와 일치하는 기존 RDS의 VPC를 확인하고, 서로 다른
 가용영역의 기존 private subnet2개를 Lambda에 지정합니다. 새 VPC·NAT Gateway·인터넷행
 default route를 만들거나 DB 공개 설정을 변경하지 않습니다.

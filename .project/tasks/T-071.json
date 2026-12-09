@@ -1,0 +1,53 @@
+{
+  "id": "T-071",
+  "title": "fck-nat 구성 및 Lambda 외부 통신 검증",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F15"
+  ],
+  "dependsOn": [
+    "T-070"
+  ],
+  "changes": [
+    "CR-042"
+  ],
+  "description": "사용자가 운영 외부 통신에 fck-nat 구성을 지정했다. 전용 시드니 VPC에서 Free 플랜 지원 t4g.micro 1대와 고정 ENI/EIP를 구성하고, Lambda 전용 private 서브넷 두 개의 HTTPS 외부 경로를 연결한다. 기존 DB/Bedrock/원장과 운영 인증 활성화 조건을 보존한다.",
+  "acceptance": [
+    "상태 검증을 마친 fck-nat·고정 외부 IP와 Lambda 전용 경로가 동작한다.",
+    "새 서브넷 두 곳에서 네이버 공개 HTTPS와 기존 내부 연결을 검증한다.",
+    "재배포 시 검증된 서브넷 경로가 유지되고 복귀 절차를 기록한다."
+  ],
+  "tests": [
+    "CloudFormation 변경 세트와 배포 도구 회귀",
+    "두 가용 영역의 비공개 Lambda probe·운영 API 계산/원장 확인"
+  ],
+  "createdAt": "2026-12-09",
+  "updatedAt": "2026-12-09",
+  "history": [
+    {
+      "date": "2026-12-09",
+      "by": "ai",
+      "change": "CR-042",
+      "text": "사용자 지정 범위로 착수. 원래 DB 경로 보존과 단계적으로 Lambda 경로를 전환하는 방식을 채택한다."
+    },
+    {
+      "date": "2026-12-09",
+      "by": "ai",
+      "change": "CR-042",
+      "text": "AWS Free 플랜이 t4g.nano 시작을 거부했다. 시드니 Free 자격과 공식 ARM64 AMI 자격을 확인해 같은 토폴로지에서 t4g.micro로 변경한다. 크레딧 적용 전 월 730시간 고정비 USD12.16. 최초 전용 스택은 제거 중이며 운영 Lambda는 전환 전이다."
+    },
+    {
+      "date": "2026-12-09",
+      "by": "ai",
+      "change": "CR-042",
+      "text": "운영 fck-nat 적용 완료. Free 플랜의 nano 시작 제한에 따라 공식 ARM64 AMI와 t4g.micro 1대로 구성했다. 같은 가용 영역의 ASG 희망 용량 1, 고정 primary ENI·Elastic IP, gp3 8GB 암호화, IMDSv2와 SSM 온라인 상태를 확인했다. 두 Lambda 전용 private 서브넷의 TCP443 NAT 라우팅 및 기존 S3·DynamoDB 게이트웨이 경로를 검증했다. 두 서브넷 모두 네이버 OIDC·JWKS 200 및 인증 없는 사용자정보 요청 401, Bedrock 사설 IPv4 TLS를 확인했다. 운영 Lambda VPC 전환 후 MySQL 상태·합성 입력 계산·공유 한도 조회·OpenAPI 성공. 코드/역할·DB 규칙/공유 경로·기존 엔드포인트 정책을 대조했다. 일반 단가 기준 730시간 고정비 USD12.16. 전용 상태와 복귀 구성을 비공개 기록했다. 운영 콜백 등록과 실제 네이버 로그인 검증은 별도다."
+    },
+    {
+      "date": "2026-12-09",
+      "by": "ai",
+      "change": "CR-042",
+      "text": "관련 도구 테스트 306개 및 하위 검사 21개, 최종 micro 설정 회귀 24개, Ruff와 CloudFormation 변경 세트 확인을 통과했다. 최초 nano 스택과 IPv4 해제 확인. 두 임시 점검 Lambda의 전용 스택 삭제를 요청했다."
+    }
+  ]
+}

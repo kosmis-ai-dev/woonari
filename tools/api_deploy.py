@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import time
+from ipaddress import IPv4Network
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -29,6 +30,8 @@ DOMAIN = "api.woonari.com"
 FUNCTION = "woonari-api"
 ROLE = "woonari-api-lambda"
 QUOTA_TABLE = "woonari-ai-quota"
+GATEWAY_SERVICES = ("s3", "dynamodb")
+BEDROCK_SERVICES = ("bedrock", "bedrock-runtime")
 DIRECTORY = STATE / "deploy"
 STATE_FILE = DIRECTORY / "api.json"
 SERVICES = {"sts", "s3api", "lambda", "iam", "dynamodb", "logs", "ec2", "rds", "acm", "cloudfront", "route53"}
@@ -158,6 +161,126 @@ def _ingress(group, source, port):
         }]))
 
 
+def _ec2_id(value, prefix):
+    return isinstance(value, str) and re.fullmatch(rf"{prefix}-(?:[a-f0-9]{{8}}|[a-f0-9]{{17}})", value) is not None
+
+
+def _ec2_ids(values, prefix, *, count=None):
+    return (isinstance(values, list) and bool(values)
+            and (count is None or len(values) == count)
+            and all(_ec2_id(value, prefix) for value in values)
+            and len(values) == len(set(values)))
+
+
+def _owned_fck_nat(resource, state):
+    tags = {tag["Key"]: tag["Value"] for tag in resource.get("Tags", resource.get("TagSet", []))}
+    return (resource.get("VpcId") == state["vpc_id"] and resource.get("OwnerId") == state["account_id"]
+            and tags.get("Project") == "woonari" and tags.get("Component") == "fck-nat")
+
+
+def _validate_fck_nat_routes(state, config, subnets, tables):
+    chosen_tables = []
+    zones = set()
+    for subnet_id, table_id in zip(config["subnet_ids"], config["route_table_ids"], strict=True):
+        subnet = next((item for item in subnets if item["SubnetId"] == subnet_id), {})
+        zone = subnet.get("AvailabilityZone")
+        if (not _owned_fck_nat(subnet, state) or subnet.get("State") != "available"
+                or subnet.get("MapPublicIpOnLaunch") is not False
+                or not isinstance(zone, str) or zone in zones):
+            raise DeploymentError("fck-nat 전용 private 서브넷과 가용 영역을 확인하세요.")
+        zones.add(zone)
+        matching = [table for table in tables if table["RouteTableId"] == table_id
+                    or any(a.get("SubnetId") == subnet_id for a in table["Associations"])]
+        if len(matching) != 1 or matching[0]["RouteTableId"] != table_id:
+            raise DeploymentError("fck-nat 전용 서브넷과 라우트 테이블 연결이 다릅니다.")
+        table = matching[0]
+        associations = table["Associations"]
+        if (not _owned_fck_nat(table, state) or len(associations) != 1
+                or associations[0].get("SubnetId") != subnet_id or associations[0].get("Main") is not False
+                or associations[0].get("AssociationState", {}).get("State") != "associated"):
+            raise DeploymentError("fck-nat 전용 라우트 테이블에는 승인한 서브넷 하나만 연결해야 합니다.")
+        routes = table["Routes"]
+        defaults = [route for route in routes if route.get("DestinationCidrBlock") == "0.0.0.0/0"]
+        if (len(defaults) != 1 or defaults[0].get("State") != "active"
+                or defaults[0].get("NetworkInterfaceId") != config["network_interface_id"]
+                or any(route.get("DestinationIpv6CidrBlock") == "::/0" for route in routes)):
+            raise DeploymentError("fck-nat 기본 경로가 승인한 활성 ENI를 가리키지 않습니다.")
+        try:
+            local = [route["DestinationCidrBlock"] for route in routes
+                     if route.get("GatewayId") == "local" and route.get("State") == "active"
+                     and "DestinationCidrBlock" in route]
+            has_local = any(IPv4Network(subnet["CidrBlock"]).subnet_of(IPv4Network(cidr)) for cidr in local)
+        except (KeyError, ValueError):
+            has_local = False
+        if not has_local:
+            raise DeploymentError("fck-nat 라우트 테이블의 VPC 로컬 경로를 확인하세요.")
+        chosen_tables.append(table)
+    return chosen_tables, zones
+
+
+def _validate_fck_nat_endpoints(state, config, endpoints, tables):
+    route_table_ids = set(config["route_table_ids"])
+    for service in (*GATEWAY_SERVICES, *BEDROCK_SERVICES):
+        name = f"com.amazonaws.{REGION}.{service}"
+        matches = [endpoint for endpoint in endpoints
+                   if endpoint["ServiceName"] == name and endpoint["State"] != "deleted"]
+        if len(matches) != 1:
+            raise DeploymentError(f"{service} VPC 엔드포인트는 기존 리소스 한 곳이어야 합니다.")
+        endpoint = matches[0]
+        identifier = state["vpc_endpoint_ids"][service]
+        if (endpoint["VpcEndpointId"] != identifier or endpoint["State"] != "available"
+                or endpoint.get("VpcId") != state["vpc_id"] or endpoint.get("OwnerId") != state["account_id"]):
+            raise DeploymentError(f"{service} VPC 엔드포인트의 계정·상태·기존 ID를 확인하세요.")
+        if service in GATEWAY_SERVICES:
+            if (endpoint["VpcEndpointType"] != "Gateway"
+                    or not route_table_ids.issubset(endpoint.get("RouteTableIds", []))
+                    or not all(any(route.get("GatewayId") == identifier and route.get("State") == "active"
+                                   and route.get("DestinationPrefixListId") for route in table["Routes"])
+                               for table in tables)):
+                raise DeploymentError(f"{service} 게이트웨이 엔드포인트의 전용 라우팅을 확인하세요.")
+        elif (endpoint["VpcEndpointType"] != "Interface" or endpoint.get("PrivateDnsEnabled") is not True
+              or set(endpoint.get("SubnetIds", [])) != set(config["bedrock_subnet_ids"][service])
+              or {group["GroupId"] for group in endpoint.get("Groups", [])} != {state["endpoint_security_group_id"]}):
+            raise DeploymentError("기존 Bedrock private DNS·서브넷·접근 그룹을 확인하세요.")
+
+
+def validate_fck_nat_network(state):
+    """CR-042 / T-071: read-only deployment preflight for the recorded network."""
+    config = state.get("fck_nat")
+    endpoint_ids = state.get("vpc_endpoint_ids")
+    if (not isinstance(config, dict) or not _ec2_id(state.get("vpc_id"), "vpc")
+            or not _ec2_ids(config.get("subnet_ids"), "subnet", count=2)
+            or not _ec2_ids(config.get("route_table_ids"), "rtb", count=2)
+            or not _ec2_id(config.get("network_interface_id"), "eni")
+            or not _ec2_id(state.get("lambda_security_group_id"), "sg")
+            or not _ec2_id(state.get("endpoint_security_group_id"), "sg")
+            or not isinstance(endpoint_ids, dict)
+            or not _ec2_ids([endpoint_ids.get(service) for service in (*GATEWAY_SERVICES, *BEDROCK_SERVICES)], "vpce")):
+        raise DeploymentError("fck-nat의 저장된 배포 리소스 ID를 확인하세요.")
+    original = config.get("bedrock_subnet_ids")
+    if (not isinstance(original, dict) or set(original) != set(BEDROCK_SERVICES)
+            or any(not _ec2_ids(values, "subnet") for values in original.values())):
+        raise DeploymentError("fck-nat 전환 전 Bedrock 엔드포인트 서브넷 기록이 필요합니다.")
+
+    vpc_filter = "Name=vpc-id,Values=" + state["vpc_id"]
+    subnets = aws("ec2", "describe-subnets", "--filters", vpc_filter)["Subnets"]
+    tables = aws("ec2", "describe-route-tables", "--filters", vpc_filter)["RouteTables"]
+    chosen_tables, zones = _validate_fck_nat_routes(state, config, subnets, tables)
+    interfaces = aws("ec2", "describe-network-interfaces", "--network-interface-ids",
+                     config["network_interface_id"])["NetworkInterfaces"]
+    if len(interfaces) != 1:
+        raise DeploymentError("승인한 fck-nat ENI를 확인할 수 없습니다.")
+    interface = interfaces[0]
+    if (interface["NetworkInterfaceId"] != config["network_interface_id"] or not _owned_fck_nat(interface, state)
+            or interface.get("Status") != "in-use" or interface.get("SourceDestCheck") is not False
+            or interface.get("Attachment", {}).get("Status") != "attached"
+            or interface.get("SubnetId") in config["subnet_ids"] or interface.get("AvailabilityZone") not in zones):
+        raise DeploymentError("fck-nat ENI의 소유권·가용 영역·전달 설정을 확인하세요.")
+    endpoints = aws("ec2", "describe-vpc-endpoints", "--filters", vpc_filter)["VpcEndpoints"]
+    _validate_fck_nat_endpoints(state, config, endpoints, chosen_tables)
+    return list(config["subnet_ids"]), list(config["route_table_ids"])
+
+
 def ensure_network(state):
     sys.path.insert(0, str(ROOT / "python_api"))
     from app.config import get_settings
@@ -168,8 +291,18 @@ def ensure_network(state):
     if len(selected) != 1:
         raise DeploymentError("Python 설정의 DB와 일치하는 전용 RDS를 확인해야 합니다.")
     instance = selected[0]
-    state["vpc_id"] = instance["DBSubnetGroup"]["VpcId"]
-    state["db_security_group_ids"] = [v["VpcSecurityGroupId"] for v in instance["VpcSecurityGroups"]]
+    vpc_id = instance["DBSubnetGroup"]["VpcId"]
+    db_groups = [v["VpcSecurityGroupId"] for v in instance["VpcSecurityGroups"]]
+    if "fck_nat" in state:
+        if state.get("vpc_id") != vpc_id or set(state.get("db_security_group_ids", [])) != set(db_groups):
+            raise DeploymentError("fck-nat 배포 전 기존 DB VPC·보안그룹 기록과 실제 구성을 확인하세요.")
+        subnets, route_tables = validate_fck_nat_network(state)
+        state.update(subnet_ids=subnets, private_route_table_ids=route_tables)
+        save(state)
+        print("승인한 fck-nat Lambda 서브넷과 기존 VPC 엔드포인트를 확인했습니다.", flush=True)
+        return
+    state["vpc_id"] = vpc_id
+    state["db_security_group_ids"] = db_groups
     tables = aws("ec2", "describe-route-tables", "--filters", "Name=vpc-id,Values=" + state["vpc_id"])["RouteTables"]
     subnets = aws("ec2", "describe-subnets", "--filters", "Name=vpc-id,Values=" + state["vpc_id"])["Subnets"]
     private = []
@@ -196,7 +329,7 @@ def ensure_network(state):
     _ingress(endpoint_group, function_group, 443)
     endpoints = aws("ec2", "describe-vpc-endpoints", "--filters", "Name=vpc-id,Values=" + state["vpc_id"])["VpcEndpoints"]
     state.setdefault("vpc_endpoint_ids", {})
-    for service in ("dynamodb", "bedrock", "bedrock-runtime"):
+    for service in ("dynamodb", *BEDROCK_SERVICES):
         service_name = f"com.amazonaws.{REGION}.{service}"
         matches = [e for e in endpoints if e["ServiceName"] == service_name and e["State"] != "deleted"]
         if matches:
@@ -513,8 +646,8 @@ def deploy():
     # Fail before uploads or infrastructure writes while OAuth prerequisites
     # are pending. A gated API must never be deployed with authentication off.
     lambda_environment(state)
-    ensure_certificate(state)
     ensure_network(state)
+    ensure_certificate(state)
     ensure_role(state)
     from api_quota_migrate import migrate_quota
     migrate_quota(state)
