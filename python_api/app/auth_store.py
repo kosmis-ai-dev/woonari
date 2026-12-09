@@ -13,9 +13,9 @@ import stat
 import threading
 import uuid
 from collections.abc import Callable, Mapping
-from contextlib import contextmanager, suppress
+from contextlib import closing, contextmanager, nullcontext, suppress
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 from app.auth_models import (
     REFRESH_SECONDS,
@@ -29,6 +29,7 @@ from app.auth_models import (
     StoredLogin,
 )
 from app.errors import DomainError
+from app.manse_mysql import manse_read_session
 from app.models import Birth
 
 _APPLICATION_ID = 0x574E4155
@@ -60,6 +61,11 @@ _TABLES = {
 _SQLITE_VERSIONS = {1: tuple(_TABLES)[:5], 2: tuple(_TABLES)[:6], 3: tuple(_TABLES)}
 _PROFILE_INDEX = "idx_woonari_auth_saju_profiles_owner"
 _BIRTH_FIELDS = ("year", "month", "day", "hour", "minute", "gender", "calendar", "leap_month")
+_ACTIVE_ACCESS = (
+    "s.access_hash=%s AND s.access_expires_at>%s AND s.refresh_expires_at>%s "
+    "AND s.created_at>%s AND s.revoked_at IS NULL"
+)
+_Calculation = TypeVar("_Calculation")
 
 
 def _unavailable() -> DomainError:
@@ -122,6 +128,10 @@ class AuthStore(Protocol):
     def logout_refresh(self, refresh_hash: str, *, now: int) -> None: ...
 
     def get_birth_profile(self, access_hash: str, *, now: int) -> MemberBirthProfile: ...
+
+    def read_member_overview(
+        self, access_hash: str, *, now: int, calculate: Callable[[Birth], _Calculation]
+    ) -> tuple[AuthUser, MemberBirthProfile, _Calculation | None]: ...
 
     def put_birth_profile(self, access_hash: str, birth: Birth, *, now: int) -> MemberBirthProfile: ...
 
@@ -296,10 +306,14 @@ class _Store:
         if row is None:
             raise _unavailable()
         cursor.execute("SELECT provider FROM woonari_auth_identities WHERE user_id=%s ORDER BY provider", (user_id,))
+        return _Store._auth_user(row, [item["provider"] for item in cursor.all()])
+
+    @staticmethod
+    def _auth_user(row: dict, providers: list[str]) -> AuthUser:
         return AuthUser(
             id=row["id"], nickname=row["nickname"], email=row["email"],
             email_verified=bool(row["email_verified"]), created_at=row["created_at"],
-            providers=[SocialProvider(item["provider"]) for item in cursor.all()]
+            providers=[SocialProvider(provider) for provider in providers]
         )
 
     def login(
@@ -360,15 +374,7 @@ class _Store:
     def authenticate(self, access_hash: str, *, now: int) -> AuthUser:
         _hash(access_hash)
         with self._transaction() as cursor:
-            cursor.execute(
-                "SELECT user_id FROM woonari_auth_sessions WHERE access_hash=%s "
-                "AND access_expires_at>%s AND refresh_expires_at>%s AND created_at>%s AND revoked_at IS NULL",
-                (access_hash, now, now, now - REFRESH_SECONDS)
-            )
-            row = cursor.one()
-            if row is None:
-                raise _unauthorized()
-            return self._user(cursor, row["user_id"])
+            return self._user(cursor, self._birth_user(cursor, access_hash, now, lock=False))
 
     def rotate_refresh(
         self, refresh_hash: str, *, access_hash: str, new_refresh_hash: str,
@@ -475,8 +481,7 @@ class _Store:
 
     def _birth_user(self, cursor: _Cursor, access_hash: str, now: int, *, lock: bool) -> str:
         cursor.execute(
-            "SELECT user_id FROM woonari_auth_sessions WHERE access_hash=%s "
-            "AND access_expires_at>%s AND refresh_expires_at>%s AND created_at>%s AND revoked_at IS NULL"
+            f"SELECT s.user_id FROM woonari_auth_sessions s WHERE {_ACTIVE_ACCESS}"
             + (self._locked if lock else ""),
             (access_hash, now, now, now - REFRESH_SECONDS)
         )
@@ -534,6 +539,67 @@ class _Store:
         with self._transaction() as cursor:
             user_id = self._birth_user(cursor, access_hash, now, lock=False)
             return self._birth_profile(self._birth_row(cursor, user_id))
+
+    def _begin_overview_read(self, cursor: _Cursor) -> None:
+        cursor.execute("BEGIN")
+
+    def _overview_manse_session(self, connection: Any):
+        return nullcontext()
+
+    def _read_overview_profile(self, connection: Any, access_hash: str, now: int) -> tuple[AuthUser, MemberBirthProfile]:
+        with closing(connection.cursor()) as raw:
+            cursor = _Cursor(raw, self.mysql)
+            self._begin_overview_read(cursor)
+            cursor.execute(
+                "SELECT s.user_id AS session_user_id, u.id, u.nickname, u.email, u.email_verified, "
+                "u.created_at AS member_created_at, i.provider, b.user_id AS birth_user_id, "
+                "b.birth_year, b.birth_month, b.birth_day, b.birth_hour, b.birth_minute, "
+                "b.gender, b.calendar, b.leap_month, b.created_at, b.updated_at "
+                "FROM woonari_auth_sessions s "
+                "LEFT JOIN woonari_auth_users u ON u.id=s.user_id "
+                "LEFT JOIN woonari_auth_identities i ON i.user_id=u.id "
+                "LEFT JOIN woonari_auth_birth_profiles b ON b.user_id=u.id "
+                f"WHERE {_ACTIVE_ACCESS} ORDER BY i.provider",
+                (access_hash, now, now, now - REFRESH_SECONDS)
+            )
+            rows = cursor.all()
+        if not rows:
+            raise _unauthorized()
+        row = rows[0]
+        if (
+            row["id"] is None or row["id"] != row["session_user_id"]
+            or row["birth_user_id"] not in (None, row["id"])
+        ):
+            raise _unavailable()
+        user = self._auth_user(
+            {**row, "created_at": row["member_created_at"]},
+            [item["provider"] for item in rows if item["provider"] is not None]
+        )
+        return user, self._birth_profile(row if row["birth_user_id"] is not None else None)
+
+    def read_member_overview(
+        self, access_hash: str, *, now: int, calculate: Callable[[Birth], _Calculation]
+    ) -> tuple[AuthUser, MemberBirthProfile, _Calculation | None]:
+        _hash(access_hash)
+        self._ensure()
+        connection = None
+        try:
+            try:
+                connection = self._connect()
+                user, profile = self._read_overview_profile(connection, access_hash, now)
+            except DomainError:
+                raise
+            except Exception:
+                raise _unavailable() from None
+            if profile.birth is None:
+                return user, profile, None
+            with self._overview_manse_session(connection):
+                return user, profile, calculate(profile.birth)
+        finally:
+            if connection is not None:
+                # Disposing the connection ends the read-only transaction.
+                with suppress(Exception):
+                    connection.close()
 
     @staticmethod
     def _write_birth(cursor: _Cursor, user_id: str, birth: Birth, now: int, *, existing: bool) -> None:
@@ -809,6 +875,13 @@ class MySQLAuthStore(_Store):
     def _ensure(self) -> None:
         if not self._initialized:
             self.verify()
+
+    def _begin_overview_read(self, cursor: _Cursor) -> None:
+        cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+        cursor.execute("START TRANSACTION READ ONLY")
+
+    def _overview_manse_session(self, connection: Any):
+        return manse_read_session(borrow=(self.connector, connection))
 
     @contextmanager
     def _login_lock(self, identity: SocialIdentity):

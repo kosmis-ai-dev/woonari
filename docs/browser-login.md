@@ -128,6 +128,7 @@ CloudFront OAC의 `always` 서명은 Authorization 헤더를 AWS 서명으로 �
 | 메서드·경로 | 동작 |
 |---|---|
 | `GET /v1/auth/browser/session` | 인증 여부·회원·CSRF·refresh_available·requires_birth_registration |
+| `GET /v1/auth/browser/me/overview` | 마이페이지의 세션·본인 사주 원입력·동일 입력의 만세력을 한 번에 조회 |
 | `POST /v1/auth/browser/refresh` | 리프레시 쿠키를 일회 회전하고 새 쿠키·세션 반환 |
 | `GET /v1/auth/browser/me/birth` | 본인 사주 원입력 조회 |
 | `PUT /v1/auth/browser/me/birth` | 본인 사주 최초 등록·전체 수정 |
@@ -144,3 +145,9 @@ CloudFront OAC의 `always` 서명은 Authorization 헤더를 AWS 서명으로 �
 자동 갱신과 저장/로그아웃은 같은 Web Lock에서 직렬화합니다. 잠금 안에서 세션을 다시 읽어 다른 탭이 먼저 갱신했다면 재사용하지 않습니다. www는 인증 초기화 전에 같은 페이지의 woonari.com으로 고정 이동해 두 별칭의 갱신 잠금을 합칩니다. Web Locks가 없는 브라우저는 자동 갱신하지 않고 다시 로그인합니다. 사주 저장은 현재 회원과 폼의 회원이 같은지 확인하며401·403·timeout에 자동 재전송하지 않습니다.
 
 CR-038의 추가 사주는 본인 등록을 완료한 회원이 사용합니다. 모든 목록·상세·수정·계산은 쿠키 소유자에 묶고 다른 회원의 프로필은404로 처리합니다. UUID 프로필 ID 외에 회원 ID를 받지 않습니다. 본인 API는 유지하며 추가 사주를 수정해도 본인 사주를 덮어쓰지 않습니다. 저장 후 요약 보기·수정/취소·가족/지인 선택 화면은 [회원 사주 안내](member-saju.md)를 참고하세요.
+
+CR-045의 첫 화면 조회는 액세스 쿠키에서 확인한 동일 회원의 `session`, `profile`과
+`saju`를 반환하며, 만세력 계산이 실패하면 저장 정보와 `saju_error`를 제공합니다.
+만료·익명 세션은 본인 사주와 계산 결과가 모두 null입니다. MySQL은 같은 읽기 전용
+TLS 연결에서 세션·본인 저장값과 달력을 확인하고 응답 전 연결을 닫습니다. 가족·지인
+목록은 본인 결과를 표시한 다음 별도 요청으로 불러옵니다.

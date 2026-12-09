@@ -16,7 +16,8 @@ function button(document, className, text) {
 
 export function createAuthUI({ container, noticeElement, document = globalThis.document,
   location = globalThis.location, history = globalThis.history, client = createAuthClient(),
-  navigate = (url) => location.assign(url), onSessionChange = () => {},
+  navigate = (url) => location.assign(url), onSessionChange = () => {}, loadOverviewOnEntry = false,
+  onOverviewError = () => {},
   eventTarget = document.defaultView || globalThis.window,
   channelFactory = (name) => eventTarget?.BroadcastChannel ? new eventTarget.BroadcastChannel(name) : null } = {}) {
   const controls = node(document, "div", "auth-controls");
@@ -113,28 +114,33 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
     errorBox.hidden = false;
   }
 
-  function applySession(value, notify = true) {
+  function applySession(value, notify = true, overview) {
     state = value;
     login.hidden = state.authenticated;
     account.hidden = !state.authenticated;
     nickname.textContent = state.authenticated ? `${state.user.nickname}님` : "";
     if (state.authenticated && dialog.open) dialog.close();
-    if (notify) onSessionChange(state);
+    if (notify) onSessionChange(state, overview);
   }
 
-  async function refreshSession({ notifyUnchanged = true } = {}) {
-    if (sessionTask) return sessionTask;
+  async function refreshSession({ notifyUnchanged = true, includeOverview = false } = {}) {
+    if (sessionTask) {
+      if (!includeOverview || sessionTask.includesOverview) return sessionTask.promise;
+      cancelSessionCheck();
+    }
     const revision = ++sessionVersion;
     const controller = new AbortController();
     sessionController = controller;
     const work = async () => {
       try {
-        const value = await client.session({ signal: controller.signal });
+        const options = { signal: controller.signal };
+        const overview = includeOverview ? await client.memberOverview(options) : undefined;
+        const value = includeOverview ? overview.session : await client.session(options);
         if (destroyed || revision !== sessionVersion) return;
         const sameMember = state.authenticated === value.authenticated
           && (!value.authenticated || state.user.id === value.user.id)
           && state.requires_birth_registration === value.requires_birth_registration;
-        applySession(value, notifyUnchanged || !sameMember);
+        applySession(value, notifyUnchanged || !sameMember, overview);
         if (outcome === "success") {
           announce(value.authenticated ? "로그인했어요. 반가워요." : "로그인을 확인하지 못했어요. 다시 로그인해 주세요.");
           if (value.authenticated) publishSessionChange();
@@ -143,7 +149,8 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
       } catch (error) {
         if (destroyed || revision !== sessionVersion || error.name === "AbortError") return;
         applySession(anonymousSession());
-        announce("로그인 상태를 확인하지 못했어요. 로그인 버튼에서 다시 확인해 주세요.");
+        if (includeOverview) onOverviewError(error);
+        else announce("로그인 상태를 확인하지 못했어요. 로그인 버튼에서 다시 확인해 주세요.");
       } finally {
         if (revision === sessionVersion) {
           sessionTask = undefined;
@@ -151,8 +158,8 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
         }
       }
     };
-    sessionTask = Promise.resolve().then(work);
-    return sessionTask;
+    sessionTask = { promise: Promise.resolve().then(work), includesOverview: includeOverview };
+    return sessionTask.promise;
   }
 
   function revalidateSession() {
@@ -162,6 +169,10 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
 
   function revalidateVisibleSession() {
     if (document.visibilityState !== "hidden") return revalidateSession();
+  }
+
+  function revalidatePageShow(event) {
+    if (!loadOverviewOnEntry || event?.persisted === true) return revalidateSession();
   }
 
   function receiveSessionChange(event) {
@@ -273,7 +284,7 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
     outcome = null;
   }
   eventTarget?.addEventListener("focus", revalidateSession);
-  eventTarget?.addEventListener("pageshow", revalidateSession);
+  eventTarget?.addEventListener("pageshow", revalidatePageShow);
   document.addEventListener?.("visibilitychange", revalidateVisibleSession);
   try {
     sessionChannel = channelFactory("woonari-session-changes");
@@ -282,9 +293,12 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
     sessionChannel?.close();
     sessionChannel = undefined;
   }
-  const ready = refreshSession();
+  const ready = refreshSession({ includeOverview: loadOverviewOnEntry });
   return {
     ready, open,
+    reloadOverview() {
+      if (!destroyed && !logoutPending) return refreshSession({ includeOverview: true });
+    },
     confirmSession(value) {
       if (destroyed) return;
       cancelSessionCheck();
@@ -302,7 +316,7 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
       cancelSessionCheck();
       providerController?.abort();
       eventTarget?.removeEventListener("focus", revalidateSession);
-      eventTarget?.removeEventListener("pageshow", revalidateSession);
+      eventTarget?.removeEventListener("pageshow", revalidatePageShow);
       document.removeEventListener?.("visibilitychange", revalidateVisibleSession);
       sessionChannel?.removeEventListener("message", receiveSessionChange);
       sessionChannel?.close();

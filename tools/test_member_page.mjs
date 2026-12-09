@@ -18,6 +18,8 @@ const response = (data, status = 200) => ({ ok: status >= 200 && status < 300, s
 const saju = () => ({ solar_birth: "1990-05-17T00:00:00+09:00", lunar_birth: { year: 1990, month: 4, day: 23, leap_month: false },
   pillars: Object.fromEntries(["year", "month", "day", "hour"].map((key) => [key, { hangul: "경오", hanja: "庚午" }])),
   day_master: "壬", elements: { 목: 0, 화: 3, 토: 0, 금: 4, 수: 1 }, solar_term_window: {} });
+const overviewFor = (profile, session = member) => ({ session: { ...session, requires_birth_registration: profile.birth === null },
+  profile, saju: profile.birth ? saju() : null, saju_error: null });
 
 function locks() {
   let pending = Promise.resolve();
@@ -60,6 +62,43 @@ test("expired access renews once with a fresh proof read inside the shared lock"
   const results = await Promise.all([client.session(), client.session(), client.session()]);
   assert.ok(results.every((value) => value.authenticated));
   assert.equal(refreshes, 1);
+});
+
+test("an overview is one credentialed GET with no session preflight or query flags", async () => {
+  const overview = overviewFor({ birth, updated_at: 1 });
+  const requests = [];
+  const client = createAuthClient({ fetchImpl: async (url, options) => {
+    requests.push([new URL(url).pathname, options.method, options.credentials, options.cache]);
+    return response(overview);
+  } });
+  assert.deepEqual(await client.memberOverview(), overview);
+  assert.deepEqual(requests, [["/v1/auth/browser/me/overview", "GET", "include", "no-store"]]);
+});
+
+test("a renewable overview checks the fresh refresh proof, rotates once, then rereads once", async () => {
+  const initial = { session: renewable, profile: null, saju: null, saju_error: null };
+  const overview = overviewFor({ birth, updated_at: 1 });
+  const requests = [];
+  const client = createAuthClient({ locks: locks(), cryptoImpl: webcrypto, fetchImpl: async (url, options) => {
+    const endpoint = new URL(url).pathname.split("/").at(-1);
+    requests.push(endpoint);
+    if (endpoint === "overview") return response(requests.length === 1 ? initial : overview);
+    if (endpoint === "session") return response(renewable);
+    assert.equal(endpoint, "refresh");
+    assert.equal(options.method, "POST");
+    assert.equal(options.headers["X-Woonari-CSRF"], proofA);
+    return response(overview.session);
+  } });
+  assert.deepEqual(await client.memberOverview(), overview);
+  assert.deepEqual(requests, ["overview", "session", "refresh", "overview"]);
+});
+
+test("member overview rejects private data without a matching verified session", async () => {
+  const overview = overviewFor({ birth, updated_at: 1 });
+  const client = createAuthClient({ fetchImpl: async () => response(overview) });
+  await assert.rejects(client.memberOverview({ ownerId: "owner-b" }), { code: "account_changed" });
+  const anonymousClient = createAuthClient({ fetchImpl: async () => response({ ...overview, session: anonymous }) });
+  await assert.rejects(anonymousClient.memberOverview(), { code: "invalid_auth_response" });
 });
 
 test("independent tabs sharing Web Locks do not replay a rotated refresh cookie", async () => {
@@ -177,7 +216,10 @@ function view(client = {}) {
   const document = documentFixture(), container = document.createElement("main");
   const api = { getBirth: async () => ({ birth: null, updated_at: null }), getSaju: async () => saju(),
     saveBirth: async (value) => ({ birth: value, updated_at: 1 }), listProfiles: async () => ({ items: [] }),
-    session: async () => member, ...client };
+    session: async () => member,
+    memberOverview: async ({ ownerId, signal }) => overviewFor(await api.getBirth({ ownerId, signal }), {
+      ...member, user: { ...member.user, id: ownerId },
+    }), ...client };
   const page = createMemberPage({ container, document, client: api });
   return { page, document, container, find: (name) => document.elements.find((element) => element.className?.split(" ").includes(name)),
     fields: () => Object.fromEntries(document.elements.filter((element) => element.name).map((element) => [element.name.replace(/^member_/, ""), element])) };
@@ -204,6 +246,41 @@ test("new member form starts fully blank without invented birthday, time or gend
   const lunar = { ...birth, calendar: "lunar", leap_month: true };
   form.fill(lunar); assert.deepEqual(form.read(), lunar);
   form.fill(null); for (const input of document.elements.filter((element) => element.name)) assert.equal(input.value, "");
+});
+
+test("own birth and chart are visible before the family list responds", async () => {
+  const overview = overviewFor({ birth, updated_at: 1 });
+  let finishList, requests = 0;
+  const unexpected = () => assert.fail("The verified overview must not repeat own data or login requests");
+  const actual = view({ memberOverview: unexpected, getBirth: unexpected, getSaju: unexpected, session: unexpected,
+    listProfiles: ({ ownerId }) => {
+      assert.equal(ownerId, overview.session.user.id);
+      assert.match(actual.find("member-summary-details").textContent, /1990/);
+      assert.match(actual.find("member-manse").textContent, /내 만세력/);
+      requests += 1;
+      return new Promise((resolve) => { finishList = resolve; });
+    } });
+  const loading = actual.page.updateSession(overview.session, overview);
+  await until(() => requests === 1);
+  assert.equal(actual.find("member-profile-edit").disabled, false);
+  const staleSignal = actual.page.updateSession(anonymous);
+  finishList({ items: [profileA] });
+  await Promise.all([loading, staleSignal]);
+  assert.equal(actual.find("member-manse").children.length, 0);
+  assert.equal(profileChoices(actual).length, 0);
+});
+
+test("an unavailable initial chart keeps the verified birth and enables explicit retry", async () => {
+  const overview = { ...overviewFor({ birth, updated_at: 1 }), saju: null,
+    saju_error: { code: "calendar_unavailable", message: "만세력을 확인하지 못했어요." } };
+  const actual = view({ getBirth: async () => overview.profile });
+  await actual.page.updateSession(overview.session, overview);
+  assert.equal(actual.find("member-profile-summary").hidden, false);
+  assert.equal(actual.find("member-manse").children.length, 0);
+  assert.equal(actual.find("member-manse-retry").hidden, false);
+  await actual.find("member-manse-retry").emit("click");
+  await until(() => actual.find("member-manse").textContent.includes("내 만세력"));
+  assert.equal(actual.find("member-manse-retry").hidden, true);
 });
 
 test("missing owner profile requires blank registration and only a successful save displays Manse", async () => {
@@ -450,14 +527,14 @@ test("an old-account write finalizer cannot unlock a new account's pending regis
   assert.ok(!actual.container.textContent.includes("별빛"));
 });
 
-test("a late Manse response cannot reinsert private data after logout", async () => {
+test("a late overview from the previous account cannot reinsert private data after logout", async () => {
   let finish;
-  const actual = view({ getBirth: async () => ({ birth, updated_at: 1 }), getSaju: async () => new Promise((resolve) => { finish = resolve; }) });
+  const actual = view({ memberOverview: async () => new Promise((resolve) => { finish = resolve; }) });
   const loading = actual.page.updateSession(member);
   for (let index = 0; index < 5 && !finish; index += 1) await Promise.resolve();
   assert.equal(typeof finish, "function");
   await actual.page.updateSession(anonymous);
-  finish(saju()); await loading;
+  finish(overviewFor({ birth, updated_at: 1 })); await loading;
   assert.equal(actual.fields().birth_date.value, ""); assert.equal(actual.find("member-manse").children.length, 0);
 });
 

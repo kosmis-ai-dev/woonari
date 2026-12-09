@@ -7,6 +7,7 @@ import re
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from copy import deepcopy
+from dataclasses import dataclass
 from datetime import date, datetime
 from threading import local
 from typing import Any
@@ -25,8 +26,16 @@ SELECT_COLUMNS = ", ".join(f"`{column}`" for column in COLUMNS)
 UNAVAILABLE = "MySQL 원본 만세력 데이터를 읽을 수 없습니다."
 
 
+@dataclass
+class _BorrowedRead:
+    connector: Callable[[], Any]
+    connection: Any
+    failed: bool = False
+
+
 class _ReadState(local):
     connections: dict[Callable[[], Any], tuple[Any, dict]] | None = None
+    borrowed: _BorrowedRead | None = None
 
 
 _read_state = _ReadState()
@@ -38,20 +47,25 @@ def _close(connection: Any) -> None:
 
 
 @contextmanager
-def manse_read_session() -> Iterator[None]:
+def manse_read_session(*, borrow: tuple[Callable[[], Any], Any] | None = None) -> Iterator[None]:
     """Share verified MySQL reads within one synchronous calculation on this thread."""
     if _read_state.connections is not None:
+        if borrow is not None:
+            raise ManseDataError("manse_unavailable", UNAVAILABLE)
         yield
         return
 
     connections: dict[Callable[[], Any], tuple[Any, dict]] = {}
     _read_state.connections = connections
+    _read_state.borrowed = _BorrowedRead(*borrow) if borrow is not None else None
     try:
         yield
     finally:
         _read_state.connections = None
-        for connection, _ in connections.values():
-            _close(connection)
+        _read_state.borrowed = None
+        if borrow is None:
+            for connection, _ in connections.values():
+                _close(connection)
 
 
 def _normalize_record(row) -> dict:
@@ -125,12 +139,15 @@ class MySQLManseStore:
     @contextmanager
     def _connection(self):
         connections = _read_state.connections
+        borrowed = _read_state.borrowed
+        if borrowed is not None and (borrowed.connector is not self.connector or borrowed.failed):
+            raise ManseDataError("manse_unavailable", UNAVAILABLE)
         connection = None
         keep_open = False
         try:
             verified = connections.get(self.connector) if connections is not None else None
             if verified is None:
-                connection = self.connector()
+                connection = borrowed.connection if borrowed is not None else self.connector()
                 with connection.cursor() as cursor:
                     cursor.execute(
                         "SELECT source_sha256, data_sha256, row_count, payload "
@@ -154,7 +171,10 @@ class MySQLManseStore:
             if connection is not None and not keep_open:
                 if connections is not None:
                     connections.pop(self.connector, None)
-                _close(connection)
+                if borrowed is not None:
+                    borrowed.failed = True
+                else:
+                    _close(connection)
 
     def metadata(self) -> dict:
         with self._connection() as (_, metadata):

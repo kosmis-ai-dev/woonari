@@ -70,6 +70,18 @@ class BrowserSession(Model):
     requires_birth_registration: bool = False
 
 
+class BrowserChartError(Model):
+    code: str
+    message: str
+
+
+class BrowserMemberOverview(Model):
+    session: BrowserSession
+    profile: MemberBirthProfile | None = None
+    saju: PublicSajuResult | None = None
+    saju_error: BrowserChartError | None = None
+
+
 def target_for_origin(origin: str | None) -> BrowserTarget:
     for target in _TARGETS:
         if origin == target.frontend_origin:
@@ -208,13 +220,40 @@ def _set_login_cookies(response: Response, result, *, secure: bool) -> None:
     _refresh_cookie(response, secure=secure, value=result.refresh_token, max_age=result.refresh_expires_in)
 
 
-async def _authenticated_session(service: AuthService, access: str, refresh: str | None) -> BrowserSession:
-    user = await service.me(access)
-    birth = await service.get_birth(access)
+def _session_cookies(
+    request: Request, response: Response
+) -> tuple[AuthService | None, str | None, str | None, bool]:
+    target_for_origin(request.headers.get("origin"))
+    service = request.app.state.auth_service
+    access, refresh, secure = _cookies(request)
+    if service is None:
+        if access or request.cookies.get(refresh_cookie_name(secure)):
+            clear_browser_cookies(response, secure=secure)
+        return None, None, None, secure
+    if request.cookies.get(refresh_cookie_name(secure)) and refresh is None:
+        response.delete_cookie(
+            refresh_cookie_name(secure), path="/", secure=secure, httponly=True, samesite="lax"
+        )
+    return service, access, refresh, secure
+
+
+def _anonymous_session(refresh: str | None) -> BrowserSession:
+    return BrowserSession(refresh_available=refresh is not None, csrf_token=csrf_for(refresh) if refresh else None)
+
+
+def _member_session(
+    user: AuthUser, birth: MemberBirthProfile, access: str, refresh: str | None
+) -> BrowserSession:
     return BrowserSession(
         authenticated=True, user=user, csrf_token=csrf_for(access),
         refresh_available=refresh is not None, requires_birth_registration=birth.birth is None
     )
+
+
+async def _authenticated_session(service: AuthService, access: str, refresh: str | None) -> BrowserSession:
+    user = await service.me(access)
+    birth = await service.get_birth(access)
+    return _member_session(user, birth, access, refresh)
 
 
 def browser_callback_response(service: AuthService, target: BrowserTarget, provider: SocialProvider, result):
@@ -248,26 +287,37 @@ def browser_auth_router(*, enabled: bool) -> APIRouter:
 
     @router.get("/session", response_model=BrowserSession, summary="브라우저 로그인 상태 확인")
     async def session(request: Request, response: Response):
-        target_for_origin(request.headers.get("origin"))
-        service = request.app.state.auth_service
-        access, refresh, secure = _cookies(request)
-        if service is None:
-            if access or request.cookies.get(refresh_cookie_name(secure)):
-                clear_browser_cookies(response, secure=secure)
-            return BrowserSession()
-        if request.cookies.get(refresh_cookie_name(secure)) and refresh is None:
-            response.delete_cookie(
-                refresh_cookie_name(secure), path="/", secure=secure, httponly=True, samesite="lax"
-            )
-        if not access:
-            return BrowserSession(refresh_available=refresh is not None, csrf_token=csrf_for(refresh) if refresh else None)
+        service, access, refresh, secure = _session_cookies(request, response)
+        if service is None or not access:
+            return _anonymous_session(refresh)
         try:
             return await _authenticated_session(service, access, refresh)
         except DomainError as error:
             if error.status != 401:
                 raise
             clear_session_cookie(response, secure=secure)
-            return BrowserSession(refresh_available=refresh is not None, csrf_token=csrf_for(refresh) if refresh else None)
+            return _anonymous_session(refresh)
+
+    @router.get(
+        "/me/overview", response_model=BrowserMemberOverview,
+        include_in_schema=enabled, summary="내 사주·만세력 첫 화면"
+    )
+    async def member_overview(request: Request, response: Response) -> BrowserMemberOverview:
+        service, access, refresh, secure = _session_cookies(request, response)
+        if service is None or not access:
+            return BrowserMemberOverview(session=_anonymous_session(refresh))
+        try:
+            user, profile, chart = await service.read_member_overview(access)
+        except DomainError as error:
+            if error.status != 401:
+                raise
+            clear_session_cookie(response, secure=secure)
+            return BrowserMemberOverview(session=_anonymous_session(refresh))
+        state = _member_session(user, profile, access, refresh)
+        if isinstance(chart, DomainError):
+            _, body = public_error(chart)
+            return BrowserMemberOverview(session=state, profile=profile, saju_error=BrowserChartError(**body["error"]))
+        return BrowserMemberOverview(session=state, profile=profile, saju=saju_result(chart) if chart is not None else None)
 
     if not enabled:
         return router

@@ -13,7 +13,7 @@ function node(document, tag, className, text) {
 }
 
 export function createMemberPage({ container, document = globalThis.document, client, heading, statusElement,
-  onLogin = () => {}, onSessionExpired = () => {}, onVerifiedSession = () => {} } = {}) {
+  onLogin = () => {}, onSessionExpired = () => {}, onReload = () => {} } = {}) {
   const title = heading ?? node(document, "h1", "member-title", "내 사주·만세력");
   const status = statusElement ?? node(document, "p", "member-status", "로그인 상태를 확인하고 있어요.");
   status.setAttribute("role", "status");
@@ -179,6 +179,18 @@ export function createMemberPage({ container, document = globalThis.document, cl
       listError.hidden = false; listRetry.hidden = false;
     } finally { if (requestEpoch === epoch && revision === listRevision) { listLoading = false; syncBusy(); } }
   }
+  function renderChart(calculated, id) {
+    result.replaceChildren(renderMemberSaju(calculated, document, {
+      title: id === "self" ? "내 만세력" : `${profileName(selectedRecord())}의 만세력`,
+    }));
+    result.hidden = false;
+    status.textContent = "저장된 정보와 선택한 사람의 만세력을 확인해 보세요.";
+  }
+  function showChartFailure() {
+    chartError.textContent = "사주 정보는 저장되어 있어요. 만세력을 불러오지 못해 다시 확인이 필요해요.";
+    chartError.hidden = false; chartRetry.hidden = false;
+    status.textContent = "저장된 사주 정보를 확인할 수 있어요.";
+  }
   async function loadChart(requestEpoch, revision, signal) {
     if (!selectedBirth()) return;
     const id = selectedId; const requestOwner = ownerId;
@@ -187,13 +199,11 @@ export function createMemberPage({ container, document = globalThis.document, cl
       const calculated = id === "self" ? await client.getSaju({ signal, ownerId: requestOwner })
         : await client.getProfileSaju(id, { signal, ownerId: requestOwner });
       if (!validView(requestEpoch, revision) || id !== selectedId || editMode) return;
-      result.replaceChildren(renderMemberSaju(calculated, document, { title: id === "self" ? "내 만세력" : `${profileName(selectedRecord())}의 만세력` }));
-      result.hidden = false; status.textContent = "저장된 정보와 선택한 사람의 만세력을 확인해 보세요.";
+      renderChart(calculated, id);
     } catch (value) {
       if (!validView(requestEpoch, revision) || value?.name === "AbortError") return;
       if (sessionFailure(value)) return;
-      chartError.textContent = "사주 정보는 저장되어 있어요. 만세력을 불러오지 못해 다시 확인이 필요해요.";
-      chartError.hidden = false; chartRetry.hidden = false; status.textContent = "저장된 사주 정보를 확인할 수 있어요.";
+      showChartFailure();
     } finally { if (validView(requestEpoch, revision)) { loading = false; syncBusy(); } }
   }
   async function selectProfile(id, focus = false, { read = true } = {}) {
@@ -224,7 +234,7 @@ export function createMemberPage({ container, document = globalThis.document, cl
       if (!sessionFailure(value)) { showError(value, "선택한 정보를 불러오지 못했어요. 저장된 정보를 다시 확인해 주세요."); chartRetry.hidden = false; }
     } finally { if (validView(requestEpoch, revision)) { loading = false; syncBusy(); } }
   }
-  async function load() {
+  async function load(overview) {
     if (saveToken || !currentSession?.authenticated || !ownerId) return;
     invalidateView(); const revision = viewRevision; const requestEpoch = epoch; const requestOwner = ownerId;
     viewController = new AbortController(); const signal = viewController.signal;
@@ -232,19 +242,26 @@ export function createMemberPage({ container, document = globalThis.document, cl
     chartError.hidden = true; chartRetry.hidden = true; reload.hidden = false; loading = true; syncBusy();
     status.textContent = "저장된 정보를 확인하고 있어요.";
     try {
-      const response = await client.getBirth({ signal, ownerId: requestOwner });
+      const response = overview ?? await client.memberOverview({ signal, ownerId: requestOwner });
       if (!validView(requestEpoch, revision)) return;
-      if (!response || !(response.birth === null || response.birth && typeof response.birth === "object" && !Array.isArray(response.birth))) {
-        throw new AuthApiError("저장된 정보를 확인하지 못했어요.", "invalid_member_result");
+      if (!response.session.authenticated) { expire(); return; }
+      if (response.session.user.id !== requestOwner) {
+        throw new AuthApiError("로그인한 회원이 바뀌었어요. 저장된 정보를 다시 확인해 주세요.", "account_changed", 409);
       }
-      selfBirth = response.birth === null ? null : readMemberBirth(response.birth); selectedId = "self";
+      selfBirth = response.profile.birth === null ? null : readMemberBirth(response.profile.birth); selectedId = "self";
       if (!selfBirth) {
         profiles = []; profileList.replaceChildren(); profilesSection.hidden = true; home.hidden = true;
         openEditor({ type: "required-self", target: "self" });
         status.textContent = "내 사주 정보를 먼저 등록하면 가족·지인의 사주도 추가할 수 있어요."; return;
       }
       profilesSection.hidden = false; home.hidden = false; renderChoices(); renderSummary();
-      await Promise.all([loadProfiles(), loadChart(requestEpoch, revision, signal)]);
+      if (response.saju_error) showChartFailure();
+      else {
+        try { renderChart(response.saju, "self"); }
+        catch { showChartFailure(); }
+      }
+      loading = false; syncBusy();
+      await loadProfiles();
     } catch (value) {
       if (!validView(requestEpoch, revision) || value?.name === "AbortError") return;
       if (!sessionFailure(value)) showError(value, "저장된 정보를 확인하지 못했어요. 다시 확인해 주세요.");
@@ -295,26 +312,20 @@ export function createMemberPage({ container, document = globalThis.document, cl
   listRetry.addEventListener("click", () => { if (!saveToken && !listLoading) void loadProfiles(); });
   chartRetry.addEventListener("click", () => { if (!saveToken && !loading) void selectProfile(selectedId); });
   login.addEventListener("click", () => onLogin());
-  reload.addEventListener("click", async () => {
-    if (saveToken || loading) return;
-    const requestEpoch = epoch;
-    try {
-      const value = await client.session();
-      if (requestEpoch !== epoch) return;
-      onVerifiedSession(value); await updateSession(value);
-    } catch (value) {
-      if (requestEpoch !== epoch || sessionFailure(value)) return;
-      showError(value, "로그인 상태를 확인하지 못했어요.");
-    }
-  });
-  async function updateSession(value) {
+  reload.addEventListener("click", () => { if (!saveToken && !loading) return onReload(); });
+  async function updateSession(value, overview) {
     epoch += 1; currentSession = value;
     clearPrivateData(); error.hidden = true; reload.hidden = !value.authenticated;
     guest.hidden = value.authenticated; home.hidden = value.authenticated;
     if (!value.authenticated) { status.textContent = "내 사주를 보려면 로그인해 주세요."; return; }
-    ownerId = value.user.id; await load();
+    ownerId = value.user.id; await load(overview);
   }
-  return { updateSession, reload: load, destroy() { epoch += 1; currentSession = undefined; clearPrivateData(); } };
+  function showOverviewError(value) {
+    guest.hidden = true; reload.hidden = false;
+    status.textContent = "저장된 정보를 다시 확인해 주세요.";
+    showError(value, "저장된 정보를 불러오지 못했어요.");
+  }
+  return { updateSession, showOverviewError, destroy() { epoch += 1; currentSession = undefined; clearPrivateData(); } };
 }
 
 function mountMemberPage() {
@@ -325,9 +336,10 @@ function mountMemberPage() {
   const page = createMemberPage({ container, client, heading: container.querySelector(".member-title"),
     statusElement: container.querySelector(".member-status"),
     onLogin: () => auth.open(), onSessionExpired: () => auth.expireSession(),
-    onVerifiedSession: (value) => auth.confirmSession(value) });
+    onReload: () => auth.reloadOverview() });
   auth = createAuthUI({ container: app.querySelector("[data-auth-container]"), noticeElement: app.querySelector("[data-auth-notice]"), client,
-    onSessionChange: (value) => { void page.updateSession(value); } });
+    loadOverviewOnEntry: true, onOverviewError: page.showOverviewError,
+    onSessionChange: (value, overview) => { void page.updateSession(value, overview); } });
   for (const link of document.querySelectorAll("[data-member-font]")) {
     const applyFont = () => { link.media = "all"; };
     if (link.sheet) applyFont();

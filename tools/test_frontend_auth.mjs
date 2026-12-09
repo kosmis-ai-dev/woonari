@@ -361,7 +361,7 @@ function channelHub() {
 }
 
 function setup({ client = {}, href = "http://localhost:5178/", eventTarget = new EventSurface(),
-  channelFactory, onSessionChange } = {}) {
+  channelFactory, onSessionChange, loadOverviewOnEntry, onOverviewError } = {}) {
   const document = Object.assign(new EventSurface(), {
     elements: [], visibilityState: "visible", createElement(tag) { return new Element(tag, this); },
   });
@@ -374,7 +374,7 @@ function setup({ client = {}, href = "http://localhost:5178/", eventTarget = new
     location: { href, origin: new URL(href).origin }, history: { replaceState: (...args) => historyCalls.push(args) },
     client: { session: async () => anonymous, providers: async () => readProviders(providerData()), logout: async () => ({ logged_out: true }), ...client },
     navigate: (url) => destinations.push(url),
-    eventTarget, channelFactory, onSessionChange,
+    eventTarget, channelFactory, onSessionChange, loadOverviewOnEntry, onOverviewError,
   });
   const find = (className) => document.elements.find((element) => element.className?.split(" ").includes(className));
   return { ui, document, eventTarget, notice, destinations, historyCalls, find,
@@ -400,6 +400,50 @@ test("page entry renders immediately and shares a pending session check with pag
   complete(response(anonymous));
   await Promise.all([view.ui.ready, navigation, focus]);
   assert.equal(calls.length, 1);
+  view.ui.destroy();
+});
+
+test("member entry shares a single overview with focus and initial page events", async () => {
+  const calls = [], changes = [];
+  let complete;
+  const pending = new Promise((resolve) => { complete = resolve; });
+  const overview = { session: member, profile: { birth: {} }, saju: {}, saju_error: null };
+  const client = createAuthClient({ fetchImpl(url) {
+    const path = new URL(url).pathname;
+    calls.push(path);
+    return path.endsWith("/overview") ? pending : response(member);
+  } });
+  const view = setup({ client, loadOverviewOnEntry: true, onSessionChange: (...values) => changes.push(values) });
+  const focus = view.eventTarget.emit("focus");
+  const visible = view.document.emit("visibilitychange");
+  await view.eventTarget.emit("pageshow", { persisted: false });
+  assert.deepEqual(calls, ["/v1/auth/browser/me/overview"]);
+  complete(response(overview));
+  await Promise.all([view.ui.ready, focus, visible]);
+  assert.deepEqual(changes, [[member, overview]]);
+  await view.eventTarget.emit("pageshow", { persisted: false });
+  assert.deepEqual(calls, ["/v1/auth/browser/me/overview"]);
+  await view.eventTarget.emit("pageshow", { persisted: true });
+  assert.deepEqual(calls, ["/v1/auth/browser/me/overview", "/v1/auth/browser/session"]);
+  assert.deepEqual(changes, [[member, overview]], "The existing member view stays intact on same-owner revalidation");
+  view.ui.destroy();
+});
+
+test("a failed overview is surfaced and explicit reload makes one new overview request", async () => {
+  const overview = { session: member, profile: { birth: {} }, saju: {}, saju_error: null };
+  const errors = [];
+  let requests = 0;
+  const view = setup({ loadOverviewOnEntry: true, onOverviewError: (error) => errors.push(error.code),
+    client: { session: () => assert.fail("No extra session preflight"), memberOverview: async () => {
+      if (++requests === 1) throw new AuthApiError("잠시 후 확인해 주세요.", "auth_unavailable");
+      return overview;
+    } } });
+  await view.ui.ready;
+  assert.deepEqual(errors, ["auth_unavailable"]);
+  assert.equal(view.find("auth-account").hidden, true);
+  await view.ui.reloadOverview();
+  assert.equal(requests, 2);
+  assert.equal(view.find("auth-account").hidden, false);
   view.ui.destroy();
 });
 

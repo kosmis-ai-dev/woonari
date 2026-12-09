@@ -12,6 +12,7 @@ from app.auth_service import token_hash
 from app.errors import DomainError
 
 ROOT = "/v1/auth/browser"
+OVERVIEW = ROOT + "/me/overview"
 BIRTH = {
     "year": 1990, "month": 3, "day": 2, "hour": 8, "minute": 30,
     "gender": "male", "calendar": "solar", "leap_month": False
@@ -257,8 +258,66 @@ def test_registration_is_required_before_saved_manse_and_uses_existing_public_ca
         assert own.headers["cache-control"] == "no-store"
 
 
+def test_overview_returns_one_owners_stored_input_and_public_chart(browser_context):
+    with browser_context() as (client, _, clock, _):
+        login(client)
+        origin = {"Origin": ORIGINS[0]}
+        first = client.get(OVERVIEW, headers=origin)
+        assert first.status_code == 200
+        assert first.json()["session"]["requires_birth_registration"]
+        assert first.json()["profile"] == {"birth": None, "updated_at": None}
+        assert first.json()["saju"] is None and first.json()["saju_error"] is None
+        saved = client.put(ROOT + "/me/birth", json=BIRTH, headers=headers(client))
+        assert saved.status_code == 200
+        response = client.get(OVERVIEW, headers=origin)
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        contents = response.json()
+        assert set(contents) == {"session", "profile", "saju", "saju_error"}
+        assert contents["session"] == session(client)
+        assert contents["profile"] == saved.json()
+        assert contents["saju"] == client.get(ROOT + "/me/saju", headers=origin).json()
+        assert contents["saju_error"] is None
+        assert all(value not in response.text for value in tokens(client))
+
+        clock[0] += ACCESS_SECONDS
+        expired = client.get(OVERVIEW, headers=origin)
+        assert expired.status_code == 200
+        assert expired.json()["session"]["authenticated"] is False
+        assert expired.json()["session"]["refresh_available"] is True
+        assert expired.json()["session"]["user"] is None
+        assert expired.json()["profile"] is None
+        assert expired.json()["saju"] is None and expired.json()["saju_error"] is None
+        assert tokens(client)[0] is None
+
+
+def test_overview_preserves_saved_input_when_calendar_is_unavailable(browser_context, monkeypatch):
+    with browser_context() as (client, _, _, _):
+        login(client)
+        saved = client.put(ROOT + "/me/birth", json=BIRTH, headers=headers(client))
+        assert saved.status_code == 200
+
+        def unavailable(*args, **kwargs):
+            raise DomainError("manse_unavailable", "원본 달력을 확인할 수 없습니다.", 503)
+
+        monkeypatch.setattr("app.auth_service.calculate_saju", unavailable)
+        response = client.get(OVERVIEW, headers={"Origin": ORIGINS[0]})
+        assert response.status_code == 200
+        value = response.json()
+        assert value["session"]["authenticated"] and not value["session"]["requires_birth_registration"]
+        assert value["profile"] == saved.json()
+        assert value["saju"] is None and value["saju_error"]["code"] == "result_unavailable"
+
+
+def test_overview_when_authentication_is_disabled_has_no_member_payload(browser_context):
+    with browser_context(enabled=False) as (client, _, _, _):
+        response = client.get(OVERVIEW, headers={"Origin": ORIGINS[0]})
+        assert response.status_code == 200
+        assert response.json() == {"session": session(client), "profile": None, "saju": None, "saju_error": None}
+
+
 @pytest.mark.parametrize("method,path,body", [
-    ("GET", "/me/birth", None), ("GET", "/me/saju", None),
+    ("GET", "/me/birth", None), ("GET", "/me/saju", None), ("GET", "/me/overview", None),
     ("PUT", "/me/birth", BIRTH), ("PATCH", "/me/birth", {"hour": 0}),
     ("POST", "/refresh", {}), ("POST", "/logout", {})
 ])

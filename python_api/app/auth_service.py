@@ -58,6 +58,14 @@ def is_refresh_token(value: str | None) -> bool:
     return isinstance(value, str) and _valid_token(value, "wn_rt_")
 
 
+def _overview_chart(birth: Birth) -> SajuResult | DomainError:
+    try:
+        return calculate_saju(birth, profile="dotong")
+    except DomainError as error:
+        # The stored input remains available even when the calendar cannot be read.
+        return error
+
+
 class AuthService:
     def __init__(
         self, settings: AuthSettings, store: AuthStore, gateway: SocialOAuthGateway,
@@ -184,6 +192,15 @@ class AuthService:
         if not _valid_token(access_token, "wn_at_"):
             raise DomainError("unauthorized", "유효한 로그인 토큰이 필요합니다.", 401)
         return await run_in_threadpool(self.store.get_birth_profile, token_hash(access_token), now=self.clock())
+
+    async def read_member_overview(
+        self, access_token: str
+    ) -> tuple[AuthUser, MemberBirthProfile, SajuResult | DomainError | None]:
+        if not _valid_token(access_token, "wn_at_"):
+            raise DomainError("unauthorized", "유효한 로그인 토큰이 필요합니다.", 401)
+        return await run_in_threadpool(
+            self.store.read_member_overview, token_hash(access_token), now=self.clock(), calculate=_overview_chart
+        )
 
     async def get_saved_saju(self, access_token: str):
         profile = await self.get_birth(access_token)

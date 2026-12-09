@@ -80,6 +80,29 @@ export function readSession(data) {
     refresh_available: refreshAvailable, requires_birth_registration: data.requires_birth_registration === undefined ? true : requiresBirth };
 }
 
+function overviewObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function readMemberOverview(data) {
+  const session = readSession(data?.session);
+  const { profile, saju, saju_error } = data;
+  if (!session.authenticated) {
+    if (profile !== null || saju !== null || saju_error !== null) throw invalidResponse();
+  } else {
+    if (!overviewObject(profile) || (profile.birth === null) !== session.requires_birth_registration
+      || (profile.birth !== null && !overviewObject(profile.birth))) throw invalidResponse();
+    if (profile.birth === null) {
+      if (saju !== null || saju_error !== null) throw invalidResponse();
+    } else if (!(overviewObject(saju) && saju_error === null)
+      && !(saju === null && overviewObject(saju_error) && typeof saju_error.code === "string"
+        && typeof saju_error.message === "string")) {
+      throw invalidResponse();
+    }
+  }
+  return { session, profile, saju, saju_error };
+}
+
 export function browserLoginUrl(provider, loginPath, frontendOrigin) {
   if (!LOGIN_PROVIDERS.some((known) => known.provider === provider)
     || loginPath !== `/v1/auth/browser/${provider}/login`
@@ -198,6 +221,23 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
     }
   }
 
+  async function memberOverview({ signal, ownerId } = {}) {
+    const path = "/v1/auth/browser/me/overview";
+    let value = readMemberOverview(await request(path, { signal }));
+    if (!value.session.authenticated && value.session.refresh_available && !signal?.aborted) {
+      const recovered = await recover();
+      if (recovered.authenticated) {
+        sameOwner(recovered, ownerId);
+        value = readMemberOverview(await request(path, { signal }));
+        if (value.session.authenticated) sameOwner(value.session, recovered.user.id);
+      } else value = { ...value, session: recovered };
+    }
+    if (signal?.aborted) throw new DOMException("로그인 확인을 닫았습니다.", "AbortError");
+    if (value.session.authenticated) sameOwner(value.session, ownerId);
+    lastSession = value.session;
+    return value;
+  }
+
   async function memberRequest(path, { method = "GET", payload, signal, ownerId } = {}) {
     if (method !== "GET" && (typeof ownerId !== "string" || !ownerId)) {
       throw new AuthApiError("회원 정보를 다시 확인한 뒤 저장해 주세요.", "invalid_owner_context");
@@ -277,7 +317,7 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
 
   return {
     async providers(options) { return readProviders(await request("/v1/auth/browser/providers", options)); },
-    session,
+    session, memberOverview,
     async logout(csrf, options = {}) {
       if (typeof csrf !== "string" || !CSRF_PATTERN.test(csrf)) throw new AuthApiError("로그인 상태를 다시 확인해 주세요.", "invalid_csrf");
       return withSessionLock(async () => {
