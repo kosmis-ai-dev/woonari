@@ -23,6 +23,11 @@ class PublicSajuResult(Model):
     solar_term_window: dict[str, JsonValue]
 
 
+class PublicSajuPreviewPair(Model):
+    saju: PublicSajuResult
+    partner_saju: PublicSajuResult
+
+
 class PublicInterpretationSection(Model):
     topic: str
     text: str

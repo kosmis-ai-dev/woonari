@@ -387,16 +387,16 @@ def test_successful_rotation_keeps_new_cookies_if_following_profile_read_tempora
     with browser_context() as (client, _, _, app):
         login(client)
         old_access, old_refresh = tokens(client)
-        original = app.state.auth_store.get_birth_profile
+        original = app.state.auth_store.read_member_overview
 
         def unavailable(*_args, **_kwargs):
             raise DomainError("auth_storage_unavailable", "일시적으로 조회할 수 없습니다.", 503)
 
-        monkeypatch.setattr(app.state.auth_store, "get_birth_profile", unavailable)
+        monkeypatch.setattr(app.state.auth_store, "read_member_overview", unavailable)
         response = refresh_with(client, old_refresh)
         assert response.status_code == 503
         new_access, new_refresh = tokens(client)
         assert new_access != old_access and new_refresh != old_refresh
-        monkeypatch.setattr(app.state.auth_store, "get_birth_profile", original)
+        monkeypatch.setattr(app.state.auth_store, "read_member_overview", original)
         assert session(client)["authenticated"]
         assert app.state.auth_store.counts()["woonari_auth_used_refresh"] == 1

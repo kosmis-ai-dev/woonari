@@ -129,6 +129,7 @@ CloudFront OAC의 `always` 서명은 Authorization 헤더를 AWS 서명으로 �
 |---|---|
 | `GET /v1/auth/browser/session` | 인증 여부·회원·CSRF·refresh_available·requires_birth_registration |
 | `GET /v1/auth/browser/me/overview` | 마이페이지의 세션·본인 사주 원입력·동일 입력의 만세력을 한 번에 조회 |
+| `GET /v1/auth/browser/me/fortune-context` | 운세 선택 화면의 세션과 본인 사주 원입력을 한 번에 조회 |
 | `POST /v1/auth/browser/refresh` | 리프레시 쿠키를 일회 회전하고 새 쿠키·세션 반환 |
 | `GET /v1/auth/browser/me/birth` | 본인 사주 원입력 조회 |
 | `PUT /v1/auth/browser/me/birth` | 본인 사주 최초 등록·전체 수정 |
@@ -151,3 +152,7 @@ CR-045의 첫 화면 조회는 액세스 쿠키에서 확인한 동일 회원의
 만료·익명 세션은 본인 사주와 계산 결과가 모두 null입니다. MySQL은 같은 읽기 전용
 TLS 연결에서 세션·본인 저장값과 달력을 확인하고 응답 전 연결을 닫습니다. 가족·지인
 목록은 본인 결과를 표시한 다음 별도 요청으로 불러옵니다.
+
+CR-046의 운세 선택 화면은 `fortune-context`에서 본인 사주를 받으면 입력을 열고 가족·지인 목록을
+이어 불러옵니다. 인증된 `session` 조회도 같은 읽기 저장소로 세션과 본인 사주 등록 여부를
+확인합니다. 변경 및 계산 요청은 기존 쿠키·Origin·CSRF 검증과 계정 일치 확인을 사용합니다.

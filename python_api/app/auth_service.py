@@ -202,6 +202,15 @@ class AuthService:
             self.store.read_member_overview, token_hash(access_token), now=self.clock(), calculate=_overview_chart
         )
 
+    async def read_fortune_context(self, access_token: str) -> tuple[AuthUser, MemberBirthProfile]:
+        """CR-046: authenticate and read the owner's input without loading a chart."""
+        if not _valid_token(access_token, "wn_at_"):
+            raise DomainError("unauthorized", "유효한 로그인 토큰이 필요합니다.", 401)
+        user, profile, _ = await run_in_threadpool(
+            self.store.read_member_overview, token_hash(access_token), now=self.clock()
+        )
+        return user, profile
+
     async def get_saved_saju(self, access_token: str):
         profile = await self.get_birth(access_token)
         if profile.birth is None:

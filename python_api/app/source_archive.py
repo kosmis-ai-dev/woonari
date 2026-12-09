@@ -205,10 +205,8 @@ def archive_status() -> dict:
 class MySQLSourceArchiveStore:
     def __init__(self, connector: Callable[[], Any]):
         self.connector = connector
-        self._verified: dict[str, dict] = {}
-        self._expires_at = 0.0
+        self._verified: dict[str, tuple[float, dict[int, tuple]]] = {}
         self._registry_sha256 = ""
-        self._frozen_rows: dict[str, dict[int, tuple]] = {}
         self._lock = threading.RLock()
 
     @contextmanager
@@ -230,21 +228,44 @@ class MySQLSourceArchiveStore:
                 with suppress(Exception):
                     connection.close()
 
-    def _provenance(self, connection, *, refresh=False) -> dict[str, dict]:
+    def _provenance(
+        self, connection, sources: set[str] | None = None
+    ) -> tuple[dict[str, dict], dict[str, dict[int, tuple]]]:
         registry, registry_sha = _registry()
-        now = time.monotonic()
+        expected = {s["source_table"]: s for s in registry["tables"]}
+        if not expected:
+            raise SourceArchiveError("복원 원본 자료 목록이 비어 있습니다.")
+        complete = sources is None
+        if sources is not None:
+            if sources - expected.keys():
+                raise SourceArchiveError("해당 원본 표가 복원 목록에 없습니다.")
+            expected = {name: spec for name, spec in expected.items() if name in sources}
         with self._lock:
-            if (not refresh and self._verified and now < self._expires_at
-                    and self._registry_sha256 == registry_sha):
-                return self._verified
-            expected = {s["source_table"]: s for s in registry["tables"]}
-            if not expected:
-                raise SourceArchiveError("복원 원본 자료 목록이 비어 있습니다.")
+            if registry_sha != self._registry_sha256:
+                self._verified.clear()
+                self._registry_sha256 = registry_sha
+            now = time.monotonic()
+            pending = {
+                name: spec for name, spec in expected.items()
+                if complete or name not in self._verified or now >= self._verified[name][0]
+            }
+            if pending:
+                frozen = self._verify_tables(connection, pending, registry_sha, complete=complete)
+                self._verified.update({name: (now + CACHE_SECONDS, rows) for name, rows in frozen.items()})
+            return expected, {name: self._verified[name][1] for name in expected if name in self._verified}
+
+    def _verify_tables(
+        self, connection, expected: dict[str, dict], registry_sha: str, *, complete: bool
+    ) -> dict[str, dict[int, tuple]]:
+        metadata_query = f"SELECT source_table, source_sha256, data_sha256, row_count, payload FROM {METADATA_TABLE}"
+        metadata_params = ()
+        if not complete:
+            placeholders = ", ".join("%s" for _ in expected)
+            metadata_query += f" WHERE source_table IN ({placeholders})"
+            metadata_params = tuple(expected)
+        try:
             with connection.cursor() as cursor:
-                cursor.execute(
-                    f"SELECT source_table, source_sha256, data_sha256, row_count, payload "
-                    f"FROM {METADATA_TABLE} ORDER BY source_table"
-                )
+                cursor.execute(f"{metadata_query} ORDER BY source_table", metadata_params)
                 actual = cursor.fetchall()
                 if len(actual) != len(expected):
                     raise SourceArchiveError("복원 표 출처 기록이 완전하지 않습니다.")
@@ -279,8 +300,9 @@ class MySQLSourceArchiveStore:
                                or count != expected[source]["row_count"] for source, count in counts)):
                     raise SourceArchiveError("복원 표의 실제 행 수가 원본과 다릅니다.")
                 frozen = {}
-                for source in set(VERIFIED_TABLE_ALIASES.values()) & set(expected):
-                    spec = expected[source]
+                for source, spec in expected.items():
+                    if source not in VERIFIED_TABLE_ALIASES.values():
+                        continue
                     columns = ", ".join(f"`{c['name']}`" for c in spec["columns"])
                     cursor.execute(
                         f"SELECT `_woonari_row`, {columns} FROM `{spec['target_table']}` "
@@ -299,11 +321,11 @@ class MySQLSourceArchiveStore:
                     if hashlib.sha256(encoded).hexdigest() != spec["data_sha256"]:
                         raise SourceArchiveError("연결 원본 표의 본문 또는 값이 고정 원본과 다릅니다.")
                     frozen[source] = by_ordinal
-            self._verified = expected
-            self._frozen_rows = frozen
-            self._registry_sha256 = registry_sha
-            self._expires_at = now + CACHE_SECONDS
-            return expected
+        except Exception:
+            for source in expected:
+                self._verified.pop(source, None)
+            raise
+        return frozen
 
     @staticmethod
     def _normalize_row(spec: dict, row) -> tuple:
@@ -333,7 +355,7 @@ class MySQLSourceArchiveStore:
 
     def status(self) -> dict:
         with self._connection() as connection:
-            specs = self._provenance(connection, refresh=True)
+            specs, _ = self._provenance(connection)
         mapped = set(VERIFIED_TABLE_ALIASES.values())
         return {
             "status": "verified_archive", "database": "woonari",
@@ -347,6 +369,46 @@ class MySQLSourceArchiveStore:
             "note": "복원 검증과 개인별 판정 준비는 별개입니다. 빈 원본·미검증 조회 규칙을 AI로 보완하지 않습니다.",
         }
 
+    def _selection_key(self, service_id: str, source: str, spec: dict, selector: dict) -> tuple:
+        available = {c["name"] for c in spec["columns"]}
+        physical = _PHYSICAL_COLUMNS.get(source, {})
+        columns = selector.get("columns")
+        where = selector.get("where")
+        if (not isinstance(columns, list) or not columns
+                or set(columns) - _TEXT_COLUMNS[source]
+                or not isinstance(where, dict) or set(where) != set(_KEYS[source])
+                or {physical.get(c, c) for c in columns} - available
+                or {physical.get(c, c) for c in where} - available):
+            raise SourceArchiveError("확인된 원본 열·조회 조건과 다릅니다.")
+        self._validate_keys(source, where, service_id)
+        return tuple(where[key] for key in _KEYS[source])
+
+    @staticmethod
+    def _lookup_rows(connection, source: str, spec: dict, keys: tuple[tuple, ...]) -> dict[tuple, list[tuple]]:
+        physical = _PHYSICAL_COLUMNS.get(source, {})
+        columns = ", ".join(f"`{c['name']}`" for c in spec["columns"])
+        predicate = " AND ".join(f"`{physical.get(key, key)}` = %s" for key in _KEYS[source])
+        row_query = (
+            f"`_woonari_row`, {columns} FROM `{spec['target_table']}` WHERE {predicate} "
+            "ORDER BY `_woonari_row` ASC LIMIT 2"
+        )
+        with connection.cursor() as cursor:
+            if len(keys) == 1:
+                cursor.execute(f"SELECT {row_query}", keys[0])
+                return {keys[0]: list(cursor.fetchall())}
+
+            # Preserve MySQL equality rules and enforce the same two-row limit for every key.
+            branch = f"(SELECT %s AS _lookup_index, {row_query})"
+            union = " UNION ALL ".join(branch for _ in keys)
+            parameters = tuple(value for index, key in enumerate(keys) for value in (index, *key))
+            cursor.execute(f"SELECT * FROM ({union}) AS source_results", parameters)
+            selected = {key: [] for key in keys}
+            for index, *row in cursor.fetchall():
+                if type(index) is not int or not 0 <= index < len(keys):
+                    raise SourceArchiveError("복원 원본 조회키를 확인할 수 없습니다.")
+                selected[keys[index]].append(tuple(row))
+            return selected
+
     def resolve(self, service_id: str, decision: dict) -> dict:
         result = deepcopy(decision)
         aliases = _SERVICE_TABLES.get(service_id)
@@ -355,45 +417,36 @@ class MySQLSourceArchiveStore:
         selected = [s for s in result.get("selectors", []) if s.get("table") in aliases]
         if not selected:
             return result
+        sources = {VERIFIED_TABLE_ALIASES[selector["table"]] for selector in selected}
         all_facts = {}
         source = ""
         spec = None
         try:
             with self._connection() as connection:
-                specs = self._provenance(connection)
+                specs, frozen_rows = self._provenance(connection, sources)
+                selections = []
+                keys_by_source: dict[str, dict[tuple, None]] = {}
                 for selector in selected:
                     source = VERIFIED_TABLE_ALIASES[selector["table"]]
-                    spec = specs.get(source)
-                    if spec is None:
-                        raise SourceArchiveError("해당 원본 표가 복원 목록에 없습니다.")
-                    available = {c["name"] for c in spec["columns"]}
+                    key = self._selection_key(service_id, source, specs[source], selector)
+                    selections.append((source, key, selector))
+                    keys_by_source.setdefault(source, {})[key] = None
+                lookups = {}
+                for source, keys in keys_by_source.items():
+                    lookups[source] = self._lookup_rows(connection, source, specs[source], tuple(keys))
+
+                for source, key, selector in selections:
+                    spec = specs[source]
                     physical = _PHYSICAL_COLUMNS.get(source, {})
-                    columns = selector.get("columns")
-                    where = selector.get("where")
-                    if (not isinstance(columns, list) or not columns
-                            or set(columns) - _TEXT_COLUMNS[source]
-                            or not isinstance(where, dict) or set(where) != set(_KEYS[source])
-                            or {physical.get(c, c) for c in columns} - available
-                            or {physical.get(c, c) for c in where} - available):
-                        raise SourceArchiveError("확인된 원본 열·조회 조건과 다릅니다.")
-                    self._validate_keys(source, where, service_id)
-                    sql = (
-                        "SELECT `_woonari_row`, "
-                        + ", ".join(f"`{c['name']}`" for c in spec["columns"])
-                        + f" FROM `{spec['target_table']}` WHERE "
-                        + " AND ".join(f"`{physical.get(k, k)}` = %s" for k in _KEYS[source])
-                        + " ORDER BY `_woonari_row` ASC LIMIT 2"
-                    )
-                    with connection.cursor() as cursor:
-                        cursor.execute(sql, tuple(where[k] for k in _KEYS[source]))
-                        rows = cursor.fetchall()
+                    columns = selector["columns"]
+                    where = selector["where"]
+                    rows = lookups[source][key]
+                    expected_rows = frozen_rows[source]
                     provenance = {"source_table": source, "source_sha256": spec["source_sha256"],
                                   "data_sha256": spec["data_sha256"], "where": deepcopy(where)}
                     provenance["text_projection_profile"] = TEXT_PROFILE
                     if not rows:
                         positions = {c["name"]: i for i, c in enumerate(spec["columns"])}
-                        with self._lock:
-                            expected_rows = self._frozen_rows.get(source, {})
                         if any(all(r[positions[physical.get(key, key)]] == where[key] for key in _KEYS[source])
                                for r in expected_rows.values()):
                             raise SourceArchiveError("고정 원본에 있는 선택 행이 사라졌습니다.")
@@ -410,9 +463,7 @@ class MySQLSourceArchiveStore:
                     if not row or type(row[0]) is not int:
                         raise SourceArchiveError("원본 보관 행을 확인할 수 없습니다.")
                     current = self._normalize_row(spec, row[1:])
-                    with self._lock:
-                        frozen = self._frozen_rows.get(source, {}).get(row[0])
-                    if frozen != current:
+                    if expected_rows.get(row[0]) != current:
                         raise SourceArchiveError("조회한 원본 행이 검증된 보관 행과 다릅니다.")
                     values = dict(zip((c["name"] for c in spec["columns"]), current))
                     anchors = {}
@@ -463,7 +514,9 @@ class MySQLSourceArchiveStore:
                 "missing_selector_count": sum(s.get("source_data_status") == "missing_source_row" for s in selected),
             }
         except Exception:
-            self._expires_at = 0.0
+            with self._lock:
+                for requested_source in sources:
+                    self._verified.pop(requested_source, None)
             # Returning an explicit dependency keeps include_ai=false useful and
             # prevents a DB/configuration error becoming a model-generated fact.
             result.setdefault("unresolved", []).append(

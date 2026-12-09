@@ -214,3 +214,27 @@ def test_chart_driver_failure_preserves_member_data_without_reopening_connection
 def test_sqlite_overview_uses_existing_birth_and_identity_contract(member_storage):
     storage, access, user, profile, *_ = member_storage
     assert storage.read_member_overview(access, now=NOW, calculate=lambda birth: birth) == (user, profile, BIRTH)
+
+
+def test_fortune_context_uses_only_one_joined_auth_query_without_opening_calendar(monkeypatch, member_storage):
+    storage, access, user, profile, *_ = member_storage
+    mysql, connections = _mysql_store(monkeypatch, storage)
+    calendar_session = MagicMock(side_effect=AssertionError("Fortune context must not load the calendar"))
+    monkeypatch.setattr(mysql, "_overview_manse_session", calendar_session)
+
+    assert mysql.read_member_overview(access, now=NOW) == (user, profile, None)
+
+    calendar_session.assert_not_called()
+    assert len(connections) == 1
+    connection = connections[0]
+    assert connection.close_calls == 1
+    assert len(connection.statements) == 3
+    assert connection.statements[:2] == [
+        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ", "START TRANSACTION READ ONLY"
+    ]
+    assert "LEFT JOIN woonari_auth_birth_profiles" in connection.statements[2]
+
+
+def test_sqlite_fortune_context_keeps_original_stored_input_without_a_calculation(member_storage):
+    storage, access, user, profile, *_ = member_storage
+    assert storage.read_member_overview(access, now=NOW) == (user, profile, None)

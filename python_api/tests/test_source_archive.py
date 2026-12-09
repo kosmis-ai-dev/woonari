@@ -4,6 +4,7 @@ import hashlib
 import json
 from copy import deepcopy
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -79,19 +80,32 @@ class Connection:
         if "DATABASE()" in sql:
             self.result = [(self.database,)]
         elif "FROM woonari_source_metadata" in sql:
-            self.result = self.metadata
+            self.result = [row for row in self.metadata if not values or row[0] in values]
         elif "COUNT(*)" in sql:
-            self.result = self.counts
+            self.result = [row for row in self.counts if row[0] in values]
+        elif sql.endswith(") AS source_results"):
+            branches = sql.removeprefix("SELECT * FROM (").removesuffix(") AS source_results").split(" UNION ALL ")
+            self.result = []
+            consumed = 0
+            for branch in branches:
+                assert branch.startswith("(SELECT %s AS _lookup_index, ") and branch.endswith("LIMIT 2)")
+                param_count = branch.count("%s")
+                index, *params = values[consumed:consumed + param_count]
+                row_query = branch.removeprefix("(SELECT %s AS _lookup_index, ").removesuffix(")")
+                self.result.extend((index, *row) for row in self._read_rows(row_query, params))
+                consumed += param_count
+            assert consumed == len(values)
         else:
-            columns = [c.strip(" `") for c in sql.removeprefix("SELECT ").split(" FROM ")[0].split(",")]
-            target = sql.split(" FROM `")[1].split("`", 1)[0]
-            records = [{"_woonari_row": ordinal, **r} for ordinal, r in enumerate(self.records[target], 1)]
-            if " WHERE " in sql:
-                keys = [k.split("`")[1] for k in sql.split(" WHERE ")[1].split(" ORDER BY ")[0].split(" AND ")]
-                matched = [r for r in records if all(r.get(k) == v for k, v in zip(keys, values))][:2]
-            else:
-                matched = records
-            self.result = [tuple(r[c] for c in columns) for r in matched]
+            self.result = self._read_rows(sql.removeprefix("SELECT "), values)
+
+    def _read_rows(self, sql, values):
+        columns = [c.strip(" `") for c in sql.split(" FROM ")[0].split(",")]
+        target = sql.split(" FROM `")[1].split("`", 1)[0]
+        records = [{"_woonari_row": ordinal, **r} for ordinal, r in enumerate(self.records[target], 1)]
+        if " WHERE " in sql:
+            keys = [k.split("`")[1] for k in sql.split(" WHERE ")[1].split(" ORDER BY ")[0].split(" AND ")]
+            records = [r for r in records if all(r.get(k) == v for k, v in zip(keys, values))][:2]
+        return [tuple(r[c] for c in columns) for r in records]
 
     def fetchone(self):
         return self.result[0]
@@ -240,14 +254,26 @@ def test_lifetime_uses_verified_aliases_without_crossing_category_keys(connected
         {"id": "private", "table": "tbSaju_private", "where": {"hname": "甲子"}, "columns": ["desc1"]},
         {"id": "dang", "table": "tbSaju_dangsaju", "where": {"dang_code": "a"}, "columns": ["desc2"]},
         {"id": "social", "table": "tbSaju_otherunse", "where": {"unse": "social", "sipkyuk_code": "2"}, "columns": ["desc1"]},
+        {"id": "social-more", "table": "tbSaju_otherunse", "where": {"unse": "social", "sipkyuk_code": "2"}, "columns": ["desc2"]},
         {"id": "money", "table": "tbSaju_otherunse", "where": {"unse": "money", "sipkyuk_code": "2"}, "columns": ["desc2"]},
     ]}
     result = archive.resolve_decision("lifetime", decision)
     assert not result["unresolved"]
     assert [s["source_data_status"] for s in result["selectors"]] == [
-        "verified", "verified", "verified", "missing_source_row",
+        "verified", "verified", "verified", "verified", "missing_source_row",
     ]
     assert result["selectors"][1]["source_anchors"]["desc2"]["scope"] == "source_definition"
+    assert result["selectors"][3]["source_anchors"]["desc2"]["text"] == "대화 조언 2입니다."
+    grouped = [(sql, params) for sql, params in connection.queries if sql.endswith("AS source_results")]
+    assert len(grouped) == 1
+    assert grouped[0][0].count("LIMIT 2") == 2
+    assert grouped[0][1] == (0, "social", "2", 1, "money", "2")
+
+    # Duplicate results in a warm batch are rejected with the cached originals still present.
+    connection.records["woonari_source_tb_saju_otherunse"] *= 2
+    result = archive.resolve_decision("lifetime", decision)
+    assert result["facts"]["source_archive"]["status"] == "unavailable"
+    assert "source_anchors" not in result["selectors"][2]
 
 
 def test_unknown_services_do_not_issue_source_queries(connected):
@@ -290,6 +316,34 @@ def test_provenance_cache_and_status_actual_recheck(connected):
     assert status["row_count"] == 3
     assert sum("COUNT(*)" in sql for sql, _ in connection.queries) == 2
     assert "예시꽃" not in json.dumps(status, ensure_ascii=False)
+
+
+def test_service_checks_only_requested_tables_but_status_checks_entire_archive(connected):
+    connection, store = connected
+    source, _, digest, count, payload = connection.metadata[1]
+    connection.metadata[1] = (source, "d" * 64, digest, count, payload)
+
+    assert not store.resolve("preluck", past_decision())["unresolved"]
+    checked = [params for sql, params in connection.queries if "source_metadata" in sql or "COUNT(*)" in sql]
+    assert checked == [("tbPreLife",), ("tbPreLife",)]
+    assert not any("woonari_source_tb_flowerluck" in sql for sql, _ in connection.queries)
+    assert archive.archive_status()["status"] == "unavailable"
+
+
+def test_cache_expiration_is_per_source_and_rechecks_full_hashes(connected, monkeypatch):
+    connection, store = connected
+    clock = SimpleNamespace(now=0.0)
+    monkeypatch.setattr(archive, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    assert not store.resolve("preluck", past_decision())["unresolved"]
+    clock.now = archive.CACHE_SECONDS / 2
+    assert not store.resolve("flowerluck", flower_decision())["unresolved"]
+    clock.now = float(archive.CACHE_SECONDS)
+    connection.records["woonari_source_tbprelife"][0]["content"] = "검증되지 않은 원문입니다."
+    assert store.resolve("preluck", past_decision())["facts"]["source_archive"]["status"] == "unavailable"
+    assert not store.resolve("flowerluck", flower_decision())["unresolved"]
+    assert [params for sql, params in connection.queries if "source_metadata" in sql] == [
+        ("tbPreLife",), ("TB_FlowerLuck",), ("tbPreLife",)
+    ]
 
 
 def test_connection_error_is_sanitized_and_unconfigured_is_explicit(monkeypatch):

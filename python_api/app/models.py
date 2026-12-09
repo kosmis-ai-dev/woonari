@@ -107,6 +107,11 @@ class SajuPreviewRequest(Model):
     birth: Birth = Field(title="사주 입력", description="운세를 확인할 사람의 생년월일시·성별·달력·윤달 정보입니다.")
 
 
+class SajuPreviewPairRequest(SajuPreviewRequest):
+    model_config = ConfigDict(title="두 사람의 만세력 미리보기")
+    partner: Birth = Field(title="상대 사주 입력", description="같은 계산 기준을 적용할 다른 사람의 생년월일시를 입력합니다.")
+
+
 class FortuneKind(StrEnum):
     daily = "daily"
     weekly = "weekly"

@@ -130,7 +130,7 @@ class AuthStore(Protocol):
     def get_birth_profile(self, access_hash: str, *, now: int) -> MemberBirthProfile: ...
 
     def read_member_overview(
-        self, access_hash: str, *, now: int, calculate: Callable[[Birth], _Calculation]
+        self, access_hash: str, *, now: int, calculate: Callable[[Birth], _Calculation] | None = None
     ) -> tuple[AuthUser, MemberBirthProfile, _Calculation | None]: ...
 
     def put_birth_profile(self, access_hash: str, birth: Birth, *, now: int) -> MemberBirthProfile: ...
@@ -578,7 +578,7 @@ class _Store:
         return user, self._birth_profile(row if row["birth_user_id"] is not None else None)
 
     def read_member_overview(
-        self, access_hash: str, *, now: int, calculate: Callable[[Birth], _Calculation]
+        self, access_hash: str, *, now: int, calculate: Callable[[Birth], _Calculation] | None = None
     ) -> tuple[AuthUser, MemberBirthProfile, _Calculation | None]:
         _hash(access_hash)
         self._ensure()
@@ -591,7 +591,7 @@ class _Store:
                 raise
             except Exception:
                 raise _unavailable() from None
-            if profile.birth is None:
+            if profile.birth is None or calculate is None:
                 return user, profile, None
             with self._overview_manse_session(connection):
                 return user, profile, calculate(profile.birth)

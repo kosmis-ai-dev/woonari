@@ -82,6 +82,11 @@ class BrowserMemberOverview(Model):
     saju_error: BrowserChartError | None = None
 
 
+class BrowserFortuneContext(Model):
+    session: BrowserSession
+    profile: MemberBirthProfile | None = None
+
+
 def target_for_origin(origin: str | None) -> BrowserTarget:
     for target in _TARGETS:
         if origin == target.frontend_origin:
@@ -251,8 +256,7 @@ def _member_session(
 
 
 async def _authenticated_session(service: AuthService, access: str, refresh: str | None) -> BrowserSession:
-    user = await service.me(access)
-    birth = await service.get_birth(access)
+    user, birth = await service.read_fortune_context(access)
     return _member_session(user, birth, access, refresh)
 
 
@@ -297,6 +301,23 @@ def browser_auth_router(*, enabled: bool) -> APIRouter:
                 raise
             clear_session_cookie(response, secure=secure)
             return _anonymous_session(refresh)
+
+    @router.get(
+        "/me/fortune-context", response_model=BrowserFortuneContext,
+        include_in_schema=enabled, summary="운세 입력 준비 · 로그인 상태와 내 저장 사주"
+    )
+    async def fortune_context(request: Request, response: Response) -> BrowserFortuneContext:
+        service, access, refresh, secure = _session_cookies(request, response)
+        if service is None or not access:
+            return BrowserFortuneContext(session=_anonymous_session(refresh))
+        try:
+            user, profile = await service.read_fortune_context(access)
+        except DomainError as error:
+            if error.status != 401:
+                raise
+            clear_session_cookie(response, secure=secure)
+            return BrowserFortuneContext(session=_anonymous_session(refresh))
+        return BrowserFortuneContext(session=_member_session(user, profile, access, refresh), profile=profile)
 
     @router.get(
         "/me/overview", response_model=BrowserMemberOverview,

@@ -29,7 +29,13 @@ from app.fortunes import analyze, catalog
 from app.legacy_catalog import services
 from app.manse_mysql import manse_read_session
 from app.manse_store import get_manse_store
-from app.models import FortuneKind, FortuneRequest, SajuPreviewRequest, SajuRequest
+from app.models import (
+    FortuneKind,
+    FortuneRequest,
+    SajuPreviewPairRequest,
+    SajuPreviewRequest,
+    SajuRequest,
+)
 from app.production import build_mysql_runtime, production_state_root, verify_production_store
 from app.public_catalog import (
     PublicServiceCatalog,
@@ -38,7 +44,7 @@ from app.public_catalog import (
     public_service,
 )
 from app.public_errors import public_error
-from app.public_models import PublicFortuneResponse, PublicSajuResult
+from app.public_models import PublicFortuneResponse, PublicSajuPreviewPair, PublicSajuResult
 from app.public_results import fortune_response, saju_result, service_response
 from app.service_engine import analyze_service, handlers, service_catalog, service_metadata
 from app.service_models import ServiceRequest
@@ -467,6 +473,21 @@ def create_app(
             request.app.state.auth_service._validate_member_birth(body.birth)
             result = calculate_saju(body.birth, profile=profile)
         return saju_result(result)
+
+    @computations.post(
+        "/saju/preview-pair", response_model=PublicSajuPreviewPair, tags=["사주 계산"],
+        summary="두 사람의 만세력 미리보기", responses=ERROR_RESPONSES,
+        description="한 번의 요청으로 두 사람의 만세력과 오행을 먼저 확인합니다. AI 호출 한도를 사용하지 않습니다."
+    )
+    def saju_preview_pair(request: Request, body: SajuPreviewPairRequest) -> PublicSajuPreviewPair:
+        profile = _preview_profile(body.service_id)
+        auth = request.app.state.auth_service
+        with manse_read_session():
+            auth._validate_member_birth(body.birth)
+            auth._validate_member_birth(body.partner)
+            own = calculate_saju(body.birth, profile=profile)
+            partner = calculate_saju(body.partner, profile=profile)
+        return PublicSajuPreviewPair(saju=saju_result(own), partner_saju=saju_result(partner))
 
     async def run_fortune(
         kind: FortuneKind,

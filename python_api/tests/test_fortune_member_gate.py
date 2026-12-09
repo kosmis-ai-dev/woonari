@@ -19,11 +19,12 @@ from app.service_models import ServiceRequest
 
 FORTUNE = {"birth": BIRTH, "target_date": "2026-11-02", "include_ai": False}
 PREVIEW = {"service_id": "daily", "birth": BIRTH}
+PAIR_PREVIEW = {"service_id": "ourgrowthluck", "birth": BIRTH, "partner": BIRTH | {"gender": "female", "hour": 23}}
 
 
 def calculations():
     return sorted({
-        "/v1/saju", "/v1/saju/preview", "/v1/un/unlisted-test-service",
+        "/v1/saju", "/v1/saju/preview", "/v1/saju/preview-pair", "/v1/un/unlisted-test-service",
         *[f"/v1/fortunes/{kind.value}" for kind in FortuneKind],
         *[f"/v1/un/{item['id']}" for item in services()]
     })
@@ -79,6 +80,7 @@ def test_disabled_login_is_fail_closed_even_with_tokens_and_api_key(browser_cont
 
 @pytest.mark.parametrize("path,body", [
     ("/v1/saju", {"birth": BIRTH}), ("/v1/saju/preview", PREVIEW),
+    ("/v1/saju/preview-pair", PAIR_PREVIEW),
     ("/v1/fortunes/daily", FORTUNE), ("/v1/un/todayluck", FORTUNE | {"parameters": {}})
 ])
 def test_browser_cookie_requires_exact_origin_and_csrf_with_oac_header_supported(browser_context, path, body):
@@ -96,6 +98,32 @@ def test_browser_cookie_requires_exact_origin_and_csrf_with_oac_header_supported
         })
         assert response.status_code == 200, response.text
         assert response.headers["cache-control"] == "no-store"
+
+
+def test_pair_preview_matches_both_protected_single_previews_without_ai(browser_context, monkeypatch):
+    with browser_context() as (client, _, _, app):
+        login(client)
+        proof = headers(client)
+        ai = AsyncMock(side_effect=AssertionError("Pair preview must not invoke AI"))
+        quota = Mock(side_effect=AssertionError("Pair preview must not reserve calls"))
+        monkeypatch.setattr(app.state.interpreter, "interpret", ai)
+        monkeypatch.setattr(app.state.ai_quota, "reserve", quota)
+        body = PAIR_PREVIEW | {
+            "partner": BIRTH | {
+                "year": 2023, "month": 2, "day": 29, "hour": 23, "minute": 45,
+                "calendar": "lunar", "leap_month": True, "gender": "female"
+            }
+        }
+        combined = client.post("/v1/saju/preview-pair", json=body, headers=proof)
+        assert combined.status_code == 200, combined.text
+        for response_key, request_key in (("saju", "birth"), ("partner_saju", "partner")):
+            single = client.post(
+                "/v1/saju/preview", json={"service_id": body["service_id"], "birth": body[request_key]}, headers=proof
+            )
+            assert single.status_code == 200, single.text
+            assert combined.json()[response_key] == single.json()
+        ai.assert_not_awaited()
+        quota.assert_not_called()
 
 
 def test_explicit_invalid_bearer_never_falls_back_to_a_valid_browser_cookie(browser_context):

@@ -1,6 +1,6 @@
 /** CR-032 / T-053: browser sessions use HttpOnly cookies, never JavaScript tokens. */
 import { API_BASE_URL, FortuneApiError, REQUEST_TIMEOUT_MS, requestFortune, sha256Body } from "./fortune-api.js";
-import { SERVICES } from "./services.js";
+import { SERVICES, findService, serviceOptions } from "./services.js";
 
 export const LOGIN_PROVIDERS = Object.freeze([
   Object.freeze({ provider: "kakao", name: "카카오", symbol: "K" }),
@@ -13,7 +13,7 @@ const FRONTEND_ORIGINS = new Set([
 ]);
 const CSRF_PATTERN = /^[a-f0-9]{64}$/;
 const PROFILE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const CALCULATION_PATHS = new Set([...SERVICES.map((service) => service.path), "/v1/saju/preview"]);
+const CALCULATION_PATHS = new Set([...SERVICES.map((service) => service.path), "/v1/saju/preview", "/v1/saju/preview-pair"]);
 let refreshFlight;
 let mutationQueue = Promise.resolve();
 
@@ -84,21 +84,27 @@ function overviewObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function readMemberOverview(data) {
+function readMemberProfileContext(data) {
   const session = readSession(data?.session);
-  const { profile, saju, saju_error } = data;
+  const { profile } = data;
   if (!session.authenticated) {
-    if (profile !== null || saju !== null || saju_error !== null) throw invalidResponse();
-  } else {
-    if (!overviewObject(profile) || (profile.birth === null) !== session.requires_birth_registration
-      || (profile.birth !== null && !overviewObject(profile.birth))) throw invalidResponse();
-    if (profile.birth === null) {
-      if (saju !== null || saju_error !== null) throw invalidResponse();
-    } else if (!(overviewObject(saju) && saju_error === null)
-      && !(saju === null && overviewObject(saju_error) && typeof saju_error.code === "string"
-        && typeof saju_error.message === "string")) {
-      throw invalidResponse();
-    }
+    if (profile !== null) throw invalidResponse();
+  } else if (!overviewObject(profile) || (profile.birth === null) !== session.requires_birth_registration
+    || (profile.birth !== null && !overviewObject(profile.birth))) {
+    throw invalidResponse();
+  }
+  return { session, profile };
+}
+
+function readMemberOverview(data) {
+  const { session, profile } = readMemberProfileContext(data);
+  const { saju, saju_error } = data;
+  if (!profile?.birth) {
+    if (saju !== null || saju_error !== null) throw invalidResponse();
+  } else if (!(overviewObject(saju) && saju_error === null)
+    && !(saju === null && overviewObject(saju_error) && typeof saju_error.code === "string"
+      && typeof saju_error.message === "string")) {
+    throw invalidResponse();
   }
   return { session, profile, saju, saju_error };
 }
@@ -221,14 +227,13 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
     }
   }
 
-  async function memberOverview({ signal, ownerId } = {}) {
-    const path = "/v1/auth/browser/me/overview";
-    let value = readMemberOverview(await request(path, { signal }));
+  async function profileContext(path, read, { signal, ownerId } = {}) {
+    let value = read(await request(path, { signal }));
     if (!value.session.authenticated && value.session.refresh_available && !signal?.aborted) {
       const recovered = await recover();
       if (recovered.authenticated) {
         sameOwner(recovered, ownerId);
-        value = readMemberOverview(await request(path, { signal }));
+        value = read(await request(path, { signal }));
         if (value.session.authenticated) sameOwner(value.session, recovered.user.id);
       } else value = { ...value, session: recovered };
     }
@@ -317,7 +322,9 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
 
   return {
     async providers(options) { return readProviders(await request("/v1/auth/browser/providers", options)); },
-    session, memberOverview,
+    session,
+    memberOverview(options) { return profileContext("/v1/auth/browser/me/overview", readMemberOverview, options); },
+    fortuneContext(options) { return profileContext("/v1/auth/browser/me/fortune-context", readMemberProfileContext, options); },
     async logout(csrf, options = {}) {
       if (typeof csrf !== "string" || !CSRF_PATTERN.test(csrf)) throw new AuthApiError("로그인 상태를 다시 확인해 주세요.", "invalid_csrf");
       return withSessionLock(async () => {
@@ -347,6 +354,13 @@ export function createAuthClient({ fetchImpl = globalThis.fetch, cryptoImpl = gl
     calculateSaju(birth, { serviceId, ...options } = {}) {
       if (!SERVICES.some((service) => service.id === serviceId)) throw new AuthApiError("선택한 운세를 다시 확인해 주세요.", "unknown_service");
       return calculationRequest("/v1/saju/preview", { service_id: serviceId, birth }, options);
+    },
+    calculateSajuPair(birth, partner, { serviceId, ...options } = {}) {
+      const service = findService(serviceId);
+      if (!service || !serviceOptions(service).requiresPartner) {
+        throw new AuthApiError("선택한 운세를 다시 확인해 주세요.", "unknown_service");
+      }
+      return calculationRequest("/v1/saju/preview-pair", { service_id: serviceId, birth, partner }, options);
     },
     fortune(service, payload, { ownerId, signal, timeoutMs: readingTimeout = REQUEST_TIMEOUT_MS } = {}) {
       return requestFortune(service, payload, { signal, timeoutMs: readingTimeout,

@@ -231,6 +231,48 @@ test("reading and preview posts use fresh owner proof, cookies and the exact imm
   assert.equal(calls.filter(({ path }) => path.endsWith("/session")).length, 4);
 });
 
+test("fortune context renews a renewable session once using fresh locked proof", async () => {
+  const calls = [];
+  const renewable = { ...anonymous, csrf_token: "b".repeat(64), refresh_available: true };
+  const context = { session: member, profile: { birth: { year: 1990 }, updated_at: 1 } };
+  let refreshed = false;
+  const client = createAuthClient({ cryptoImpl: webcrypto, locks: { request: (_name, _options, work) => work() },
+    fetchImpl: async (url, options) => {
+      const path = new URL(url).pathname;
+      calls.push([path.split("/").at(-1), options.method]);
+      assert.equal(options.credentials, "include");
+      assert.equal(options.cache, "no-store");
+      if (path.endsWith("/fortune-context")) return response(refreshed ? context : { session: renewable, profile: null });
+      if (path.endsWith("/session")) return response(renewable);
+      assert.ok(path.endsWith("/refresh"));
+      assert.equal(options.headers["X-Woonari-CSRF"], renewable.csrf_token);
+      refreshed = true;
+      return response(member);
+    } });
+  assert.deepEqual(await client.fortuneContext(), context);
+  assert.deepEqual(calls, [["fortune-context", "GET"], ["session", "GET"], ["refresh", "POST"], ["fortune-context", "GET"]]);
+});
+
+test("paired preview sends one fixed authenticated POST and discards a result after account change", async () => {
+  const body = { service_id: "ourgrowthluck", birth: { year: 1990 }, partner: { year: 1991 } };
+  const paths = [];
+  const client = createAuthClient({ cryptoImpl: webcrypto, fetchImpl: async (url, options) => {
+    const path = new URL(url).pathname;
+    paths.push(path);
+    assert.equal(options.credentials, "include");
+    if (path.endsWith("/session")) return response(paths.length === 1 ? member : { ...member, user: { id: "owner-b" } });
+    assert.equal(path, "/v1/saju/preview-pair");
+    assert.equal(options.method, "POST");
+    assert.deepEqual(JSON.parse(options.body), body);
+    assert.equal(options.headers["X-Woonari-CSRF"], CSRF);
+    assert.equal(options.headers["x-amz-content-sha256"], createHash("sha256").update(options.body).digest("hex"));
+    return response({ saju: {}, partner_saju: {} });
+  } });
+  assert.throws(() => client.calculateSajuPair(body.birth, body.partner, { serviceId: "daily", ownerId: "owner-a" }), { code: "unknown_service" });
+  await assert.rejects(client.calculateSajuPair(body.birth, body.partner, { serviceId: body.service_id, ownerId: "owner-a" }), { code: "account_changed" });
+  assert.deepEqual(paths, ["/v1/auth/browser/session", "/v1/saju/preview-pair", "/v1/auth/browser/session"]);
+});
+
 test("missing, expired or changed reading owners never send a computation", async () => {
   for (const [sessionValue, ownerId, code] of [[member, undefined, "invalid_owner_context"], [anonymous, "owner-a", "unauthorized"], [member, "owner-b", "account_changed"]]) {
     let posts = 0;

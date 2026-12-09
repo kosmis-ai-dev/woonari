@@ -1,5 +1,5 @@
 /** CR-039 / T-065: one accessible input/result dialog for the selected services. */
-import { AuthApiError, createAuthClient } from "./auth-api.js";
+import { createAuthClient } from "./auth-api.js";
 import { createBirthInput, readMemberBirth } from "./birth-input.js";
 import { renderMemberSaju } from "./saju-view.js";
 import { renderFortuneResult } from "./fortune-result.js";
@@ -147,13 +147,17 @@ function createPersonPicker(document, { prefix, title, onChange }) {
   });
   return {
     element: root,
-    setRecords(values) {
+    setRecords(values, { preserveSelection = false } = {}) {
       records = values;
       select.replaceChildren();
       const empty = node("option", "", "사주를 선택해 주세요"); empty.value = ""; select.append(empty);
       for (const record of records) { const option = node("option", "", record.name); option.value = record.id; select.append(option); }
       const manual = node("option", "", "새 사주 직접 입력"); manual.value = "manual"; select.append(manual);
-      selection = prefix === "birth" && records.length ? records[0].id : ""; input.fill(null); render();
+      if (!preserveSelection) {
+        selection = prefix === "birth" && records.length ? records[0].id : "";
+        input.fill(null);
+      }
+      render();
     },
     read() {
       if (selection === "manual") {
@@ -183,7 +187,8 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
   const content = node("div", "fortune-dialog-content");
   const note = node("p", "fortune-note");
   const form = node("form", "fortune-form"); form.noValidate = true; form.setAttribute("autocomplete", "off");
-  let activeController; let openingController; let epoch = 0; let ownerId; let currentService; let opener; let progressTimers = []; let loadingPeople = false;
+  let activeController; let openingController; let profilesController; let epoch = 0; let ownerId; let ownRecord;
+  let currentService; let opener; let progressTimers = [];
   const preview = node("div", "fortune-preview"); preview.hidden = true;
   const resultBox = node("div", "fortune-result"); resultBox.hidden = true;
   const errorBox = node("p", "fortune-error"); errorBox.hidden = true; errorBox.setAttribute("role", "alert"); errorBox.setAttribute("tabindex", "-1");
@@ -214,13 +219,14 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
   function setBusy(busy, message = "") {
     for (const timer of progressTimers) clearTimeout(timer); progressTimers = [];
     form.setAttribute("aria-busy", String(busy)); birthPicker.setBusy(busy); partnerPicker.setBusy(busy);
-    targets.disabled = busy; reading.disabled = busy || loadingPeople; calculation.disabled = busy || loadingPeople;
-    listRetry.disabled = busy || loadingPeople; again.disabled = busy; progress.hidden = !busy;
+    targets.disabled = busy; reading.disabled = busy; calculation.disabled = busy;
+    listRetry.disabled = busy || !!profilesController; again.disabled = busy; progress.hidden = !busy;
     progressText.textContent = message;
   }
   function clear() {
-    epoch += 1; activeController?.abort(); openingController?.abort(); activeController = undefined; openingController = undefined;
-    ownerId = undefined; loadingPeople = false; birthPicker.clear(); partnerPicker.clear();
+    epoch += 1; activeController?.abort(); openingController?.abort(); profilesController?.abort();
+    activeController = undefined; openingController = undefined; profilesController = undefined;
+    ownerId = undefined; ownRecord = undefined; birthPicker.clear(); partnerPicker.clear();
     invalidateResult(); note.textContent = ""; title.textContent = ""; listNote.textContent = ""; listRetry.hidden = true;
     dateInput.value = ""; yearInput.value = ""; again.hidden = true; form.hidden = false; setBusy(false);
   }
@@ -233,46 +239,37 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
   }
   function showError(value) { errorBox.textContent = value?.message || "정보를 확인하지 못했어요. 다시 시도해 주세요."; errorBox.hidden = false; errorBox.focus(); }
   const valid = (revision, controller) => epoch === revision && dialog.open && !controller.signal.aborted;
-  async function verifyOwner(signal) {
-    const expected = ownerId; const session = await client.session({ signal });
-    if (!session.authenticated) throw new AuthApiError("로그인한 뒤 운세를 이용해 주세요.", "auth_expired", 401);
-    if (session.user.id !== expected) throw new AuthApiError("로그인한 회원이 바뀌었어요. 운세를 다시 선택해 주세요.", "account_changed", 409);
-    onVerifiedSession(session); return session;
-  }
-  async function loadPeople(revision, controller) {
-    loadingPeople = true; setBusy(true, "저장된 사주 정보를 확인하고 있어요.");
-    listNote.textContent = "저장된 본인·가족 사주를 불러오고 있어요."; listRetry.hidden = true;
+  async function loadPeople(revision) {
+    const requestOwner = ownerId;
+    const controller = new AbortController(); profilesController = controller;
+    listNote.textContent = "가족·지인 사주를 불러오고 있어요.";
+    listRetry.hidden = true; listRetry.disabled = true;
     try {
-      const own = await client.getBirth({ ownerId, signal: controller.signal });
-      if (!valid(revision, controller)) return;
-      if (!own?.birth) { closeAndClear(); onRegistrationRequired(); return; }
-      const records = [{ id: "self", name: "본인", birth: readMemberBirth(own.birth) }];
-      birthPicker.setRecords(records); partnerPicker.setRecords(records);
-      try {
-        const response = await client.listProfiles({ ownerId, signal: controller.signal });
-        if (!valid(revision, controller)) return;
-        if (!Array.isArray(response?.items)) throw new Error("가족·지인 목록을 확인하지 못했어요.");
-        const extra = response.items.map((record) => {
-          if (typeof record.id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(record.id)
-            || typeof record.relation_text !== "string" || !record.relation_text.trim() || Array.from(record.relation_text).length > 32
-            || !(record.alias === null || typeof record.alias === "string" && record.alias.trim() && Array.from(record.alias).length <= 40)) {
-            throw new Error("저장된 사주를 확인하지 못했어요.");
-          }
-          return { id: record.id, name: `${record.relation_text}${record.alias ? ` · ${record.alias}` : ""}`, birth: readMemberBirth(record.birth) };
-        });
-        if (new Set(extra.map(({ id }) => id)).size !== extra.length) throw new Error("저장된 사주 목록을 다시 확인해 주세요.");
-        birthPicker.setRecords([...records, ...extra]); partnerPicker.setRecords([...records, ...extra]);
-        listNote.textContent = "저장된 사주를 선택하거나 다른 사주를 직접 입력할 수 있어요.";
-      } catch (value) {
-        if (!valid(revision, controller) || value?.name === "AbortError") return;
-        if (failSession(value)) return;
-        listNote.textContent = "가족·지인 목록을 불러오지 못했어요. 본인 사주를 이용하거나 직접 입력할 수 있어요."; listRetry.hidden = false;
-      }
+      const response = await client.listProfiles({ ownerId: requestOwner, signal: controller.signal });
+      if (!valid(revision, controller) || ownerId !== requestOwner) return;
+      if (!Array.isArray(response?.items)) throw new Error("가족·지인 목록을 확인하지 못했어요.");
+      const extra = response.items.map((record) => {
+        if (typeof record.id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(record.id)
+          || typeof record.relation_text !== "string" || !record.relation_text.trim() || Array.from(record.relation_text).length > 32
+          || !(record.alias === null || typeof record.alias === "string" && record.alias.trim() && Array.from(record.alias).length <= 40)) {
+          throw new Error("저장된 사주를 확인하지 못했어요.");
+        }
+        return { id: record.id, name: `${record.relation_text}${record.alias ? ` · ${record.alias}` : ""}`, birth: readMemberBirth(record.birth) };
+      });
+      if (new Set(extra.map(({ id }) => id)).size !== extra.length) throw new Error("저장된 사주 목록을 다시 확인해 주세요.");
+      const records = [ownRecord, ...extra];
+      birthPicker.setRecords(records, { preserveSelection: true });
+      partnerPicker.setRecords(records, { preserveSelection: true });
+      listNote.textContent = "저장된 사주를 선택하거나 다른 사주를 직접 입력할 수 있어요.";
     } catch (value) {
-      if (!valid(revision, controller) || value?.name === "AbortError") return;
-      if (!failSession(value)) { showError(value); listNote.textContent = "저장된 사주를 다시 확인해 주세요."; listRetry.hidden = false; }
+      if (!valid(revision, controller) || ownerId !== requestOwner || value?.name === "AbortError" || failSession(value)) return;
+      listNote.textContent = "가족·지인 목록을 불러오지 못했어요. 본인 사주를 이용하거나 직접 입력할 수 있어요.";
+      listRetry.hidden = false;
     } finally {
-      if (valid(revision, controller)) { loadingPeople = false; setBusy(false); }
+      if (profilesController === controller) {
+        profilesController = undefined;
+        listRetry.disabled = !!activeController;
+      }
     }
   }
 
@@ -280,12 +277,11 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
   dialog.addEventListener("close", () => { clear(); opener?.focus(); });
   again.addEventListener("click", () => { if (activeController) return; invalidateResult(); form.hidden = false; again.hidden = true; birthPicker.focus(); });
   listRetry.addEventListener("click", async () => {
-    if (activeController || loadingPeople) return;
-    const controller = new AbortController(); openingController = controller;
-    await loadPeople(epoch, controller);
+    if (!ownerId || !ownRecord || activeController || profilesController) return;
+    await loadPeople(epoch);
   });
   form.addEventListener("submit", async (event) => {
-    event.preventDefault(); if (activeController || loadingPeople || !ownerId || !dialog.open) return;
+    event.preventDefault(); if (activeController || !ownerId || !dialog.open) return;
     invalidateResult(); let selected; let paired; let payload;
     try {
       selected = birthPicker.read(); paired = serviceOptions(currentService).requiresPartner ? partnerPicker.read() : undefined;
@@ -310,12 +306,13 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
     payload.birth = Object.freeze({ ...payload.birth }); if (payload.partner) payload.partner = Object.freeze({ ...payload.partner }); Object.freeze(payload);
     setBusy(true, "선택한 사주로 만세력을 계산하고 있어요.");
     try {
-      await verifyOwner(controller.signal); if (!valid(revision, controller) || ownerId !== requestOwner) return;
-      const calculations = await Promise.all([client.calculateSaju(payload.birth, { serviceId: currentService.id, ownerId: requestOwner, signal: controller.signal }),
-        ...(payload.partner ? [client.calculateSaju(payload.partner, { serviceId: currentService.id, ownerId: requestOwner, signal: controller.signal })] : [])]);
+      const options = { serviceId: currentService.id, ownerId: requestOwner, signal: controller.signal };
+      const calculations = payload.partner
+        ? await client.calculateSajuPair(payload.birth, payload.partner, options)
+        : { saju: await client.calculateSaju(payload.birth, options) };
       if (!valid(revision, controller)) return;
-      preview.replaceChildren(renderMemberSaju(calculations[0], document, { title: `${selected.name}의 만세력` }),
-        ...(paired ? [renderMemberSaju(calculations[1], document, { title: `${paired.name}의 만세력` })] : []));
+      preview.replaceChildren(renderMemberSaju(calculations.saju, document, { title: `${selected.name}의 만세력` }),
+        ...(paired ? [renderMemberSaju(calculations.partner_saju, document, { title: `${paired.name}의 만세력` })] : []));
       preview.hidden = false; form.hidden = true; content.scrollTop = 0;
       progressText.textContent = payload.include_ai ? "이 사주를 바탕으로 풀이를 쓰고 있어요. 아래에서 만세력과 오행을 먼저 살펴보세요." : "계산 결과를 준비하고 있어요.";
       progressTimers = [setTimeout(() => { progressText.textContent = "나를 위한 풀이를 조금 더 살펴보고 있어요. 만세력과 오행을 보며 잠시 기다려 주세요."; }, 25000),
@@ -339,18 +336,20 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
       title.textContent = service.name; form.hidden = true; note.textContent = "로그인 상태를 확인하고 있어요.";
       dialog.showModal(); setBusy(true, "로그인 상태를 확인하고 있어요."); content.scrollTop = 0;
       try {
-        const session = await client.session({ signal: controller.signal });
+        const { session, profile } = await client.fortuneContext({ signal: controller.signal });
         if (revision !== epoch || controller.signal.aborted) return;
         onVerifiedSession(session);
         if (!session.authenticated) { closeAndClear(); onLogin(trigger); return; }
-        if (session.requires_birth_registration) { closeAndClear(); onRegistrationRequired(); return; }
+        if (session.requires_birth_registration || !profile?.birth) { closeAndClear(); onRegistrationRequired(); return; }
+        ownRecord = { id: "self", name: "본인", birth: readMemberBirth(profile.birth) };
         ownerId = session.user.id; title.textContent = service.name;
         note.textContent = SERVICE_NOTES[service.id] || "저장된 사주를 고르면 바로 나를 위한 운세를 볼 수 있어요.";
         const options = serviceOptions(service); partnerPicker.element.hidden = !options.requiresPartner;
         dateLabel.hidden = options.annual; yearLabel.hidden = !options.annual; dateInput.disabled = options.annual; yearInput.disabled = !options.annual;
         dateInput.value = koreanToday(); yearInput.value = options.annual ? defaultTarget(service) : koreanToday().slice(0, 4);
-        form.hidden = false;
-        await loadPeople(revision, controller);
+        birthPicker.setRecords([ownRecord]); partnerPicker.setRecords([ownRecord]);
+        form.hidden = false; setBusy(false);
+        void loadPeople(revision);
       } catch (value) {
         if (revision !== epoch || value?.name === "AbortError") return;
         if (value?.status === 401) { closeAndClear(); onSessionExpired(value); }
@@ -363,7 +362,9 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
     },
     updateSession(value) {
       if (ownerId && (!value.authenticated || value.user?.id !== ownerId || value.requires_birth_registration)) closeAndClear();
-      else if (openingController && !value.authenticated) { clear(); }
+      else if (openingController && !value.authenticated) {
+        const trigger = opener; closeAndClear(); onLogin(trigger);
+      }
     },
     close: closeAndClear,
     destroy() { closeAndClear(); dialog.remove(); },
