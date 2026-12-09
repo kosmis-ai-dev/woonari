@@ -27,17 +27,19 @@
     "T-001",
     "T-018",
     "T-019",
-    "T-041"
+    "T-041",
+    "T-072"
   ],
   "changes": [
     "CR-001",
     "CR-009",
     "CR-010",
-    "CR-021"
+    "CR-021",
+    "CR-043"
   ],
-  "spec": "## 사주 계산\n사용자 제공 script.sql의 tb_manse 73,414행을 날짜·음력키로 조회한다. 공식 실행은 전용 MySQL woonari, 독립 테스트는 동일 데이터 SQLite 스냅샷을 사용한다. 선택된 MySQL 실패 시 자동 대체하지 않는다. 전체 데이터1900~2100년/공개 입력1900~2050년, 고정UTC+09:00이며 DST·출생지 진태양시 보정은 지원하지 않는다.\n간지·절입·일시주 계산 규칙과 dotong/today_inline 프로필을 보존한다. 절입 분부터 월주/입춘 년주를 적용하며00:30이전 일주전날보정, dotong23:30다음날일간, today_inline당일일간을 적용한다. /v1/saju 기본dotong, 일일/주간/월간today_inline이다. 외부 음력 패키지에 의존하지 않는다.\n윤달 표시 교정10행은 frozen 해시·개수·날짜 검증 후 copy에 적용한다. 알려진4중복은 해결됐으며 추가미확정중복422 ambiguous_lunar_date, 없는음력날짜422 invalid_lunar_date, DB불가503 manse_unavailable이다. 월간첫해1900-01-01~01-05 경계없음은422 calendar_boundary_unavailable이다. 24:00절기는 다음날로 정규화하며 첫날 이전절기는null이다.\n## CR-021 공개 응답\nPublicSajuResult는 solar_birth/lunar_birth/pillars/day_master/elements/solar_term_window만 제공한다. legacy_memno·CalendarPolicy·major_luck의 내부 출처/미구현 설명은 공개하지 않는다. 내부 SajuResult와 계산값은 그대로 보존해 판정·AI 근거에 사용한다. /health에서도 과거출처정책버전을 제거한다.\n\n## CR-021 검증\n전체 Python API1244개·게시/비밀값25개·Ruff·compileall 통과. 공식MySQL81경로/공개목록67/선정17, 실제75계산POST200·사주200·삭제진단GET4건404·미준비503·AI사용량차이0 확인. 첫 전체DB점검은30초클라이언트대기를초과했으나90초제한의경로별재검증은75개모두성공했다. 54런타임파일wheel소스바이트동일/독립추출2027연간200·79경로검증. 실제모델호출없음.",
+  "spec": "## 사주 계산\n사용자 제공 script.sql의 tb_manse 73,414행을 날짜·음력키로 조회한다. 공식 실행은 전용 MySQL woonari, 독립 테스트는 동일 데이터 SQLite 스냅샷을 사용한다. 선택된 MySQL 실패 시 자동 대체하지 않는다. 전체 데이터1900~2100년/공개 입력1900~2050년, 고정UTC+09:00이며 DST·출생지 진태양시 보정은 지원하지 않는다.\n간지·절입·일시주 계산 규칙과 dotong/today_inline 프로필을 보존한다. 절입 분부터 월주/입춘 년주를 적용하며00:30이전 일주전날보정, dotong23:30다음날일간, today_inline당일일간을 적용한다. /v1/saju 기본dotong, 일일/주간/월간today_inline이다. 외부 음력 패키지에 의존하지 않는다.\n윤달 표시 교정10행은 frozen 해시·개수·날짜 검증 후 copy에 적용한다. 알려진4중복은 해결됐으며 추가미확정중복422 ambiguous_lunar_date, 없는음력날짜422 invalid_lunar_date, DB불가503 manse_unavailable이다. 월간첫해1900-01-01~01-05 경계없음은422 calendar_boundary_unavailable이다. 24:00절기는 다음날로 정규화하며 첫날 이전절기는null이다.\n## CR-021 공개 응답\nPublicSajuResult는 solar_birth/lunar_birth/pillars/day_master/elements/solar_term_window만 제공한다. legacy_memno·CalendarPolicy·major_luck의 내부 출처/미구현 설명은 공개하지 않는다. 내부 SajuResult와 계산값은 그대로 보존해 판정·AI 근거에 사용한다. /health에서도 과거출처정책버전을 제거한다.\n\n## CR-021 검증\n전체 Python API1244개·게시/비밀값25개·Ruff·compileall 통과. 공식MySQL81경로/공개목록67/선정17, 실제75계산POST200·사주200·삭제진단GET4건404·미준비503·AI사용량차이0 확인. 첫 전체DB점검은30초클라이언트대기를초과했으나90초제한의경로별재검증은75개모두성공했다. 54런타임파일wheel소스바이트동일/독립추출2027연간200·79경로검증. 실제모델호출없음.\n\n## CR-043 계산 범위 MySQL 연결 재사용\n사주·운세·서비스 분석과 운세 만세력 미리보기는 동기 계산 범위 안에서 같은 MySQL 만세력 연결과 출처 확인 결과를 공유한다. 처음 조회할 때 TLS 연결을 열고 출처를 확인하며, 연결은 계산 종료 시 닫거나 드라이버 오류 시 폐기한다. 동시 요청 간 연결 및 조회 결과를 공유하지 않는다. 운세 해석 전 연결을 닫고 기존 달력·윤달 보정과 API 응답 계약을 유지한다.",
   "createdAt": "2026-11-02",
-  "updatedAt": "2026-11-25",
+  "updatedAt": "2026-12-09",
   "history": [
     {
       "date": "2026-11-02",
@@ -113,6 +115,18 @@
       "by": "ai",
       "change": "CR-021",
       "text": "T041 완료: 공개 결과계약과 내부 계산/출처 분리·전체회귀 및 실제DB검증을 마쳤다."
+    },
+    {
+      "date": "2026-12-09",
+      "by": "ai",
+      "change": "CR-043",
+      "text": "T-072 착수. 사주, 운세 분석과 미리보기에서 조회에 사용하는 MySQL 연결과 원장 확인을 동기 계산 범위에서 공유한다."
+    },
+    {
+      "date": "2026-12-09",
+      "by": "ai",
+      "change": "CR-043",
+      "text": "T-072: 동일 시드니 MySQL을 읽는 로컬 측정에서 사주 2→1연결·2.47→1.43초, 일일 5→1연결·6.48→1.85초, 연간 4→1연결·4.90→1.89초. 기존 양력·교정 윤달·서비스 공개 결과 일치, 동시 처리 격리와 드라이버 오류 폐기 검증. 운세/서비스 집중 회귀 213건, 교정 윤달 포함 DB·계산 회귀 199건(일부 중복), 회원·미리보기 포함 회귀 53건(일부 중복), 게시·패키지 101건, Ruff·컴파일 통과. 전용 API9090과 보드18101 재가동 후 MySQL 상태 및 로컬 익명/인증 경계 확인."
     }
   ]
 }

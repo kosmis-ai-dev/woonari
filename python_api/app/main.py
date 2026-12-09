@@ -27,6 +27,7 @@ from app.config import Settings, get_settings
 from app.errors import DomainError
 from app.fortunes import analyze, catalog
 from app.legacy_catalog import services
+from app.manse_mysql import manse_read_session
 from app.manse_store import get_manse_store
 from app.models import FortuneKind, FortuneRequest, SajuPreviewRequest, SajuRequest
 from app.production import build_mysql_runtime, production_state_root, verify_production_store
@@ -458,12 +459,13 @@ def create_app(
         summary="선택한 운세 기준으로 만세력 미리보기", responses=ERROR_RESPONSES,
         description="로그인 후 선택한 운세와 같은 기준으로 만세력과 오행을 먼저 확인합니다. AI를 호출하거나 일일 한도를 차감하지 않습니다."
     )
-    async def saju_preview(
+    def saju_preview(
         request: Request, body: Annotated[SajuPreviewRequest, Body(openapi_examples=SAJU_PREVIEW_EXAMPLES)]
     ):
         profile = _preview_profile(body.service_id)
-        await run_in_threadpool(request.app.state.auth_service._validate_member_birth, body.birth)
-        result = await run_in_threadpool(calculate_saju, body.birth, profile=profile)
+        with manse_read_session():
+            request.app.state.auth_service._validate_member_birth(body.birth)
+            result = calculate_saju(body.birth, profile=profile)
         return saju_result(result)
 
     async def run_fortune(

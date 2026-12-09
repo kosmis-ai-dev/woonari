@@ -1,12 +1,17 @@
 """Remote original data queries use explicit connections and preserve failure boundaries."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
+from threading import Barrier
 from unittest.mock import MagicMock
 
 import pytest
 
-from app.manse_mysql import MySQLManseStore
+from app import manse_store
+from app.calendar import calculate_saju
+from app.fortunes import analyze
+from app.manse_mysql import MySQLManseStore, manse_read_session
 from app.manse_store import (
     FORMAT_NAME,
     KST,
@@ -16,6 +21,10 @@ from app.manse_store import (
     configure_manse_store,
     get_manse_store,
 )
+from app.models import Birth, FortuneKind, FortuneRequest
+from app.public_results import fortune_response, saju_result, service_response
+from app.service_engine import analyze_service
+from app.service_models import ServiceRequest
 
 
 def raw_record(idx=1, day=1, lunar_day=20, division=23, hour=24, minute=0):
@@ -174,3 +183,118 @@ def test_mysql_iter_records_preserves_ordered_digest_contract_and_closes():
     assert records[0][-1] == "2024-01-01"
     assert "ORDER BY idx" in cursor.execute.call_args.args[0]
     connection.close.assert_called_once_with()
+
+
+def test_manse_read_session_is_lazy_and_nested_stores_share_one_verification():
+    store, connection, cursor, connector = fake_store([])
+    cursor.fetchall.side_effect = [[metadata_row()], [raw_record()], [raw_record()]]
+    _, next_connection, next_cursor, _ = fake_store([raw_record()])
+    connector.side_effect = [connection, next_connection]
+
+    with manse_read_session():
+        connector.assert_not_called()
+        assert store.solar_record(date(2024, 1, 1))["idx"] == 1
+        with manse_read_session():
+            # Production's provider creates a fresh wrapper for every lookup.
+            assert MySQLManseStore(connector).solar_record(date(2024, 1, 1))["idx"] == 1
+        connection.close.assert_not_called()
+        assert store.metadata()["row_count"] == 3
+
+    connector.assert_called_once_with()
+    connection.close.assert_called_once_with()
+    assert cursor.execute.call_count == 3
+
+    with manse_read_session():
+        assert store.solar_record(date(2024, 1, 1))["idx"] == 1
+
+    assert connector.call_count == 2
+    assert next_cursor.execute.call_count == 2
+    next_connection.close.assert_called_once_with()
+
+
+def test_manse_read_session_drops_connection_on_driver_error():
+    store, failed, cursor, connector = fake_store([])
+    cursor.fetchall.side_effect = [[metadata_row()], RuntimeError("private driver error")]
+    _, healthy, _, _ = fake_store([raw_record()])
+    connector.side_effect = [failed, healthy]
+
+    with manse_read_session():
+        with pytest.raises(ManseDataError) as error:
+            store.solar_record(date(2024, 1, 1))
+        assert error.value.code == "manse_unavailable"
+        assert "private" not in str(error.value)
+        failed.close.assert_called_once_with()
+        assert store.solar_record(date(2024, 1, 1))["idx"] == 1
+        healthy.close.assert_not_called()
+
+    failed.close.assert_called_once_with()
+    healthy.close.assert_called_once_with()
+    assert connector.call_count == 2
+
+
+def test_concurrent_manse_calculations_do_not_share_connections():
+    _, first, _, _ = fake_store([raw_record()])
+    _, second, _, _ = fake_store([raw_record()])
+    connector = MagicMock(side_effect=[first, second])
+    store = MySQLManseStore(connector)
+    overlap = Barrier(2, timeout=5)
+
+    def calculate():
+        with manse_read_session():
+            store.solar_record(date(2024, 1, 1))
+            overlap.wait()
+            return store.metadata()["row_count"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(lambda _: calculate(), range(2))) == [3, 3]
+
+    assert connector.call_count == 2
+    first.close.assert_called_once_with()
+    second.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    "kind, query_count", [("saju", 3), ("saju-lunar", 3), ("daily", 6), ("yearly", 5), ("archive", 3)]
+)
+def test_manse_calculation_path_preserves_results_and_reuses_one_connection(monkeypatch, kind, query_count):
+    birth = Birth(year=1990, month=5, day=17, hour=14, minute=30, gender="male")
+    target = date(2027, 1, 1)
+
+    def calculate():
+        if kind == "saju":
+            return saju_result(calculate_saju(birth))
+        if kind == "saju-lunar":
+            corrected = Birth(
+                year=2023, month=2, day=29, hour=14, calendar="lunar", leap_month=True, gender="male"
+            )
+            return saju_result(calculate_saju(corrected))
+        if kind == "archive":
+            request = ServiceRequest(birth=birth, target_date=target, include_ai=False)
+            return service_response(analyze_service("interlife-manse-2", request))
+        request = FortuneRequest(birth=birth, target_date=target, include_ai=False)
+        return fortune_response(analyze(FortuneKind(kind), request))
+
+    source = ManseStore()
+    manifest = source.metadata()
+    monkeypatch.setattr(manse_store, "_store_provider", lambda: source)
+    expected = calculate()
+    _, connection, cursor, connector = fake_store([])
+
+    def fetchall():
+        sql, *parameters = cursor.execute.call_args.args
+        if "FROM woonari_manse_metadata" in sql:
+            return [(manifest["source_sha256"], manifest["data_sha256"], manifest["row_count"], json.dumps(manifest))]
+        sql = sql.replace("%s", "?").replace("MOD(div_name, 2)", "div_name % 2")
+        with source._connection() as database:
+            return database.execute(sql, *parameters).fetchall()
+
+    cursor.fetchall.side_effect = fetchall
+    monkeypatch.setattr(manse_store, "_store_provider", lambda: MySQLManseStore(connector))
+
+    assert calculate() == expected
+    connector.assert_called_once_with()
+    connection.close.assert_called_once_with()
+    queries = [query.args[0] for query in cursor.execute.call_args_list]
+    assert len(queries) == query_count
+    assert sum("FROM woonari_manse_metadata" in query for query in queries) == 1
+    assert all(query.startswith("SELECT ") for query in queries)

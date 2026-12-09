@@ -6,7 +6,9 @@ import json
 import re
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, suppress
+from copy import deepcopy
 from datetime import date, datetime
+from threading import local
 from typing import Any
 
 from app.manse_store import (
@@ -21,6 +23,35 @@ from app.manse_store import (
 
 SELECT_COLUMNS = ", ".join(f"`{column}`" for column in COLUMNS)
 UNAVAILABLE = "MySQL 원본 만세력 데이터를 읽을 수 없습니다."
+
+
+class _ReadState(local):
+    connections: dict[Callable[[], Any], tuple[Any, dict]] | None = None
+
+
+_read_state = _ReadState()
+
+
+def _close(connection: Any) -> None:
+    with suppress(Exception):
+        connection.close()
+
+
+@contextmanager
+def manse_read_session() -> Iterator[None]:
+    """Share verified MySQL reads within one synchronous calculation on this thread."""
+    if _read_state.connections is not None:
+        yield
+        return
+
+    connections: dict[Callable[[], Any], tuple[Any, dict]] = {}
+    _read_state.connections = connections
+    try:
+        yield
+    finally:
+        _read_state.connections = None
+        for connection, _ in connections.values():
+            _close(connection)
 
 
 def _normalize_record(row) -> dict:
@@ -93,30 +124,41 @@ class MySQLManseStore:
 
     @contextmanager
     def _connection(self):
+        connections = _read_state.connections
         connection = None
+        keep_open = False
         try:
-            connection = self.connector()
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    "SELECT source_sha256, data_sha256, row_count, payload "
-                    "FROM woonari_manse_metadata LIMIT 2"
-                )
-                rows = cursor.fetchall()
-            if len(rows) != 1:
-                raise ManseDataError("manse_unavailable", "MySQL 만세력 출처 정보가 올바르지 않습니다.")
-            yield connection, _metadata(rows[0])
+            verified = connections.get(self.connector) if connections is not None else None
+            if verified is None:
+                connection = self.connector()
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT source_sha256, data_sha256, row_count, payload "
+                        "FROM woonari_manse_metadata LIMIT 2"
+                    )
+                    rows = cursor.fetchall()
+                if len(rows) != 1:
+                    raise ManseDataError("manse_unavailable", "MySQL 만세력 출처 정보가 올바르지 않습니다.")
+                verified = (connection, _metadata(rows[0]))
+                if connections is not None:
+                    connections[self.connector] = verified
+            else:
+                connection = verified[0]
+            yield verified
+            keep_open = connections is not None
         except ManseDataError:
             raise
         except Exception:  # noqa: BLE001 - driver exceptions can contain credentials or endpoints
             raise ManseDataError("manse_unavailable", UNAVAILABLE) from None
         finally:
-            if connection is not None:
-                with suppress(Exception):
-                    connection.close()
+            if connection is not None and not keep_open:
+                if connections is not None:
+                    connections.pop(self.connector, None)
+                _close(connection)
 
     def metadata(self) -> dict:
         with self._connection() as (_, metadata):
-            return metadata
+            return deepcopy(metadata)
 
     def solar_record(self, day: date) -> dict:
         if not isinstance(day, date) or isinstance(day, datetime):

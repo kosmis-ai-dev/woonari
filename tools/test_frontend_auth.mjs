@@ -381,6 +381,28 @@ function setup({ client = {}, href = "http://localhost:5178/", eventTarget = new
     provider: (id) => document.elements.find((element) => element.attributes["data-provider"] === id) };
 }
 
+test("page entry renders immediately and shares a pending session check with page events", async () => {
+  const calls = [];
+  let complete;
+  const pending = new Promise((resolve) => { complete = resolve; });
+  const client = createAuthClient({ fetchImpl(url, options) {
+    calls.push([new URL(url).pathname, options.method, options.cache]);
+    return pending;
+  } });
+  const view = setup({ client });
+  assert.equal(view.find("auth-login-button").hidden, false);
+
+  const navigation = view.eventTarget.emit("pageshow");
+  const focus = view.eventTarget.emit("focus");
+  await Promise.resolve();
+  assert.deepEqual(calls, [["/v1/auth/browser/session", "GET", "no-store"]]);
+
+  complete(response(anonymous));
+  await Promise.all([view.ui.ready, navigation, focus]);
+  assert.equal(calls.length, 1);
+  view.ui.destroy();
+});
+
 test("readiness chooser keeps all three unconfigured providers disabled and restores focus on close", async () => {
   const view = setup();
   await view.ui.ready;

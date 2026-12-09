@@ -8,6 +8,7 @@ from app.calendar import calculate_saju, solar_birth
 from app.errors import DomainError
 from app.fortunes import analyze
 from app.legacy_catalog import services
+from app.manse_mysql import manse_read_session
 from app.models import Evidence, FortuneKind, FortuneRequest, NarrativeTarget
 from app.service_models import ServiceAnalysis, ServiceRequest
 from app.source_archive import is_source_archive_configured, resolve_decision
@@ -145,6 +146,7 @@ def _existing(item: dict, request: ServiceRequest) -> ServiceAnalysis:
     )
 
 
+@manse_read_session()
 def analyze_service(service_id: str, request: ServiceRequest) -> ServiceAnalysis:
     item = _catalog().get(service_id)
     if item is None:

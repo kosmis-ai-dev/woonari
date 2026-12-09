@@ -6,6 +6,7 @@ from math import ceil, pi, sin
 from app.calendar import calculate_saju, day_ganji, solar_birth
 from app.errors import DomainError
 from app.legacy_inline import BIO_MENT, WEEK_DESC
+from app.manse_mysql import manse_read_session
 from app.models import Analysis, Evidence, FortuneKind, FortuneRequest, NarrativeTarget
 from app.rules import GANJI, daily_ten_god, legacy_scores, life_stage
 
@@ -159,6 +160,7 @@ def _attach_decision(decision, evidence):
     return selectors, targets, unresolved
 
 
+@manse_read_session()
 def analyze(kind: FortuneKind, request: FortuneRequest) -> Analysis:
     if (kind == FortuneKind.compatibility) != (request.partner is not None):
         raise DomainError("invalid_partner", "궁합에만 partner가 필수입니다.")

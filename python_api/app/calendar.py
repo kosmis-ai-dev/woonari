@@ -4,6 +4,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import NoReturn
 
 from app.errors import DomainError
+from app.manse_mysql import manse_read_session
 from app.manse_store import ManseDataError, get_manse_store
 from app.models import Birth, CalendarPolicy, Pillar, SajuResult
 from app.rules import BRANCH_ELEMENTS, GANJI, HANGUL, STEM_ELEMENTS, life_stage, ten_god
@@ -128,6 +129,7 @@ def _solar_term_window(value: datetime) -> dict:
     return {"previous": event(previous), "next": event(following)}
 
 
+@manse_read_session()
 def calculate_saju(birth: Birth, profile: str = "today_inline") -> SajuResult:
     if profile not in {"today_inline", "dotong"}:
         raise DomainError("invalid_calculation_profile", "알 수 없는 ASP 사주 계산 프로필입니다.")
