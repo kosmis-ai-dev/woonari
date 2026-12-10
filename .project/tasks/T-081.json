@@ -1,0 +1,43 @@
+{
+  "id": "T-081",
+  "title": "화면 미리보기 안내·바로가기 메뉴 삭제",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F13",
+    "F16",
+    "F05"
+  ],
+  "dependsOn": [],
+  "changes": [
+    "CR-049"
+  ],
+  "description": "화면 개발용 상단 화면 미리보기 안내와 바로가기·복원 메뉴를 삭제한다. 모의데이터와 기존 홈·로그인·회원 사주·오행·운세 입력/출력 흐름은 유지한다.",
+  "acceptance": [
+    "홈·내 사주 페이지에서 화면 미리보기 안내·바로가기·샘플복원 패널이 표시되지 않는다.",
+    "미사용 mock-ui 모듈·스타일·전용 테스트·게시 허용 항목을 정리한다.",
+    "모의 로그인·사주 등록/수정·만세력/오행·15종 운세 흐름을 유지한다.",
+    "빌드·기존 프론트/게시 회귀 검증과 현재 명세·문서를 갱신하고 전용main에 함께 게시한다."
+  ],
+  "tests": [
+    "node --test tools/test_frontend_auth.mjs tools/test_frontend_client.mjs tools/test_member_page.mjs tools/test_fortune_form.mjs tools/test_frontend_mock.mjs",
+    "npm --prefix front run build",
+    "tools/test_prepare_github.py tools/test_isolated_git.py"
+  ],
+  "createdAt": "2026-12-10",
+  "updatedAt": "2026-12-10",
+  "history": [
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-049",
+      "text": "착수 — 안내·별도 개발 메뉴 없이 기존 전체 화면 흐름을 확인하도록 수정"
+    },
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-049",
+      "text": "완료 — 미리보기 패널/모듈/스타일 제거, 프론트129개·빌드 통과. 브라우저 홈/내사주 패널0·오행표시 확인, 기존 모의 흐름 유지. 게시 이력/제외 경계 회귀 검증."
+    }
+  ]
+}

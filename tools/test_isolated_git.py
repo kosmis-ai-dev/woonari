@@ -54,7 +54,6 @@ def test_published_clone_uses_its_own_repository_root(tmp_path):
     "front", "front/public/images", "front/public/images/mascot.png",
     "front/public/js/main.js", "front/vite.config.js", "front/package-lock.json",
     "front/public/js/mock-client.js", "front/public/js/frontend-client.js",
-    "front/public/js/mock-ui.js",
 ])
 def test_reviewed_frontend_paths_are_allowed(relative):
     assert subject._python_path(relative)
@@ -96,6 +95,47 @@ def test_frontend_directory_name_cannot_be_a_file_in_git_history(project):
     local_git(project, "add", "--all")
     local_git(project, "commit", "-m", "synthetic frontend directory masquerading file")
     with pytest.raises(RuntimeError, match="과거|배포 범위"):
+        subject.assert_python_history(subject.isolated_env())
+
+
+def test_removed_reviewed_frontend_is_allowed_only_in_ancestors(project):
+    subject.configure_repository(project[0])
+    retired = "front/public/js/mock-ui.js"
+    assert not subject._python_path(retired)
+    assert subject._python_path(retired, historical=True)
+    file = project[1] / retired
+    file.parent.mkdir(parents=True)
+    file.write_text("// previously reviewed toolbar\n")
+    (project[1] / "README.md").write_text("Synthetic current product\n")
+    local_git(project, "add", "--all")
+    local_git(project, "commit", "-m", "previously reviewed toolbar")
+    file.unlink()
+    local_git(project, "add", "--all")
+    local_git(project, "commit", "-m", "remove toolbar")
+    subject.assert_python_history(subject.isolated_env())
+    file.write_text("// previously reviewed toolbar\n")
+    local_git(project, "add", "--all")
+    local_git(project, "commit", "-m", "reintroduce retired toolbar")
+    with pytest.raises(RuntimeError, match="배포 범위"):
+        subject.assert_python_history(subject.isolated_env())
+
+
+def test_retired_frontend_exception_does_not_allow_unreviewed_historical_alias(project):
+    subject.configure_repository(project[0])
+    files = [project[1] / relative for relative in [
+        "front/public/js/mock-ui.js", "front/public/js/unreviewed-ui.js",
+    ]]
+    for file in files:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("// same synthetic blob at both paths\n")
+    (project[1] / "README.md").write_text("Synthetic current product\n")
+    local_git(project, "add", "--all")
+    local_git(project, "commit", "-m", "historical same-blob alias")
+    for file in files:
+        file.unlink()
+    local_git(project, "add", "--all")
+    local_git(project, "commit", "-m", "remove historical files")
+    with pytest.raises(RuntimeError, match="배포 범위"):
         subject.assert_python_history(subject.isolated_env())
 
 

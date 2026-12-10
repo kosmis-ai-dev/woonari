@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMockAuthClient, MOCK_STORAGE_KEY } from "../front/public/js/mock-client.js";
 import { createFrontendClient, frontendDataMode } from "../front/public/js/frontend-client.js";
-import { mountMockTools } from "../front/public/js/mock-ui.js";
 import { SERVICES, serviceOptions } from "../front/public/js/services.js";
 import { renderMemberSaju } from "../front/public/js/saju-view.js";
 import { renderFortuneResult } from "../front/public/js/fortune-result.js";
@@ -19,15 +18,12 @@ function memoryStorage() {
 
 // These renderers must remain usable with plain text, even for hostile profile data.
 class Element {
-  constructor(tag) { this.tag = tag; this.children = []; this.attributes = {}; this.ownText = ""; this.events = new Map(); }
+  constructor(tag) { this.tag = tag; this.children = []; this.attributes = {}; this.ownText = ""; }
   set textContent(value) { this.ownText = String(value); this.children = []; }
   get textContent() { return this.ownText + this.children.map((child) => child.textContent).join(""); }
   set innerHTML(_value) { throw new Error("Mock values must never be interpreted as HTML"); }
   append(...nodes) { this.children.push(...nodes); }
-  prepend(...nodes) { this.children.unshift(...nodes); }
   setAttribute(key, value) { this.attributes[key] = String(value); }
-  addEventListener(name, handler) { this.events.set(name, handler); }
-  async click() { await this.events.get("click")?.({ preventDefault() {} }); }
 }
 const documentFixture = () => ({ createElement: (tag) => new Element(tag) });
 const descendants = (node) => [node, ...node.children.flatMap(descendants)];
@@ -52,31 +48,6 @@ test("frontend defaults to samples and selects API mode only when explicitly con
   const client = createFrontendClient({ storage: memoryStorage(), delayMs: 0, readingDelayMs: 0 });
   assert.equal(client.isMock, true);
   assert.equal((await client.session()).authenticated, true);
-});
-
-test("sample toolbar opens login, registration and chart pages without OAuth destinations", async () => {
-  const { client } = fixture();
-  const document = documentFixture();
-  const container = document.createElement("div");
-  const navigations = []; let opened = 0;
-  const auth = { ready: Promise.resolve(), async open() { opened += 1; } };
-  const location = { pathname: "/my-saju.html", hash: "", assign: (url) => navigations.push(url) };
-  assert.equal(mountMockTools({ client: { isMock: false }, auth, container, document, location }), undefined);
-  assert.equal(container.children.length, 0);
-  const panel = mountMockTools({ client, auth, container, document, location });
-  assert.equal(container.children[0], panel);
-  const find = (text) => descendants(panel).find((node) => ["a", "button"].includes(node.tag) && node.textContent === text);
-  await find("로그인 화면").click(); assert.equal(opened, 1);
-  await find("빈 등록 화면").click();
-  assert.equal(navigations.at(-1), "/my-saju.html");
-  assert.equal((await client.memberOverview()).profile.birth, null);
-  await find("샘플 복원").click();
-  assert.ok((await client.memberOverview()).profile.birth);
-  await client.logout((await client.session()).csrf_token);
-  await find("사주·오행").click();
-  assert.equal((await client.session()).authenticated, true);
-  assert.equal(navigations.at(-1), "/my-saju.html");
-  assert.ok(navigations.every((url) => url.startsWith("/") && !url.startsWith("//")));
 });
 
 test("mock defaults provide a fictional registered member, all login choices and family profiles", async () => {

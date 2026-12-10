@@ -34,6 +34,8 @@ REPOSITORY = publication_repository(ROOT)
 REMOTE = "https://github.com/kosmis-ai-dev/woonari.git"
 API_REPOSITORY = "repos/kosmis-ai-dev/woonari"
 RETIRED_BRANCH = "publish/python-api-20261123"
+# CR-049 / T-081: these reviewed files may remain only in older commit trees.
+RETIRED_FRONTEND_FILES = frozenset({"front/public/js/mock-ui.js"})
 READ_COMMANDS = {"status", "diff", "log", "show", "ls-files", "rev-parse"}
 PYTHON_DIRECTORIES = {".project", "docs", "python_api", "tools"}
 PYTHON_ROOT_FILES = {".gitattributes", ".gitignore", "AGENTS.md", "README.md", "PUBLICATION.json", "woonari"}
@@ -306,7 +308,7 @@ def delete_published_branch(config: dict, env: dict[str, str]) -> int:
     return _git(["push", "origin", "--delete", RETIRED_BRANCH], env).returncode
 
 
-def _python_path(relative: str) -> bool:
+def _python_path(relative: str, *, historical: bool = False) -> bool:
     path = Path(relative)
     if path.is_absolute() or not path.parts or any(ord(char) < 32 for char in relative):
         return False
@@ -315,7 +317,8 @@ def _python_path(relative: str) -> bool:
     if path.parts[0] == "front":
         from prepare_github import FRONTEND_DIRECTORIES, FRONTEND_FILES
 
-        return relative in FRONTEND_FILES or relative in FRONTEND_DIRECTORIES
+        return (relative in FRONTEND_FILES or relative in FRONTEND_DIRECTORIES
+                or historical and relative in RETIRED_FRONTEND_FILES)
     if path.parts[0] == "infra":
         from prepare_github import INFRASTRUCTURE_DIRECTORIES, INFRASTRUCTURE_FILES
 
@@ -346,7 +349,7 @@ def assert_python_history(env: dict[str, str]) -> None:
             fail("Git 이력의 객체 목록 형식을 확인할 수 없습니다.")
         identifiers.add(identifier)
         if path:
-            if not _python_path(path):
+            if not _python_path(path, historical=True):
                 fail("이 배포 이력에 ASP·미승인 사이트 자산·개인 설정·백업이 포함되어 있습니다. 검증된 배포 범위를 확인하세요.")
             if Path(path).name == ".gitattributes":
                 attributes.add(identifier)
@@ -357,10 +360,13 @@ def assert_python_history(env: dict[str, str]) -> None:
     commits = _git(["rev-list", "HEAD"], env, capture=True)
     if commits.returncode:
         fail("Git 커밋 목록을 확인할 수 없습니다.")
-    for commit in commits.stdout.splitlines():
+    # Validate HEAD explicitly against the current list. Ancestors may retain
+    # only exact, previously reviewed files retired from the current product.
+    for commit in ["HEAD", *commits.stdout.splitlines()]:
         tree = _git(["ls-tree", "-r", "--name-only", "-z", commit], env, capture=True)
         if tree.returncode or any(
-            not _python_path(path) or path in FRONTEND_DIRECTORIES or path in INFRASTRUCTURE_DIRECTORIES
+            not _python_path(path, historical=commit != "HEAD")
+            or path in FRONTEND_DIRECTORIES or path in INFRASTRUCTURE_DIRECTORIES
             for path in tree.stdout.split("\0") if path
         ):
             fail("과거 커밋에 검토된 배포 범위 밖의 파일이 있습니다.")

@@ -1,7 +1,6 @@
 /** CR-038 / T-063: owner-scoped saju profiles, summaries and Manse graphics. */
 import { AuthApiError, startFrontend } from "./auth-api.js";
 import { createFrontendClient } from "./frontend-client.js";
-import { mountMockTools } from "./mock-ui.js";
 import { createAuthUI } from "./auth-ui.js";
 import { createMemberBirthForm, readMemberBirth, readRelatedProfile } from "./member-form.js";
 import { renderMemberSaju } from "./saju-view.js";
@@ -344,7 +343,6 @@ function mountMemberPage() {
   auth = createAuthUI({ container: app.querySelector("[data-auth-container]"), noticeElement: app.querySelector("[data-auth-notice]"), client,
     loadOverviewOnEntry: true, onOverviewError: page.showOverviewError,
     onSessionChange: (value, overview) => { void page.updateSession(value, overview); } });
-  mountMockTools({ client, auth, container: app.querySelector(".site") });
   for (const link of document.querySelectorAll("[data-member-font]")) {
     const applyFont = () => { link.media = "all"; };
     if (link.sheet) applyFont();

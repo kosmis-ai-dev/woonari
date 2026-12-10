@@ -5,7 +5,6 @@ import { createFortuneDialog } from "./fortune-form.js";
 import { createAuthUI } from "./auth-ui.js";
 import { startFrontend } from "./auth-api.js";
 import { createFrontendClient } from "./frontend-client.js";
-import { mountMockTools } from "./mock-ui.js";
 
 startFrontend(globalThis.location, mountMain);
 
@@ -163,7 +162,6 @@ function mountMain() {
       }
     },
   });
-  mountMockTools({ client, auth, container: app.querySelector(".site") });
   let toastTimer;
 
   function showToast(title, body) {

@@ -1383,37 +1383,6 @@ dl.result-values,
   }
 }
 
-.mock-tools {
-  margin: 14px 16px 4px;
-  padding: 14px 16px;
-  border: 1px solid #b8d6d0;
-  border-radius: 16px;
-  background: #eff8f5;
-  color: #245d55;
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.mock-tools strong { display: block; font-size: 13px; }
-.mock-tools p { margin: 4px 0 10px; overflow-wrap: anywhere; }
-.mock-tools nav { display: flex; flex-wrap: wrap; gap: 6px; }
-.mock-tools a, .mock-tools button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 36px;
-  padding: 6px 10px;
-  border: 1px solid #c0d9d3;
-  border-radius: 9px;
-  background: #fff;
-  color: #245d55;
-  font: inherit;
-  text-decoration: none;
-  cursor: pointer;
-}
-.mock-tools a:focus-visible, .mock-tools button:focus-visible { outline: 2px solid #245d55; outline-offset: 2px; }
-.mock-tools button:disabled { opacity: 0.6; cursor: wait; }
-
 @media (min-width: 720px) {
   .site {
     width: min(100%, 760px);
