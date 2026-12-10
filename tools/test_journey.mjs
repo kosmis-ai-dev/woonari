@@ -1,4 +1,4 @@
-/** CR-050: mocked entry, profile, individual purchase and token-funded chat journeys. */
+/** CR-050; CR-052 / T-088: mocked journeys and error-resistant split birth input. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createJourneyStore, JOURNEY_STORAGE_KEY, SINGLE_READING_PRICE, ARI_PACKAGES,
@@ -246,33 +246,55 @@ test("mobile birth input keeps only eight date digits and adds the hour/minute s
   assert.equal(unknown.time_unknown, true);
 });
 
-test("the mobile form starts with male and solar radios and submits unknown time without inventing an hour", async () => {
+function birthFormFixture(options = {}) {
+  let focused;
   class Element {
     constructor(tag) { this.tag = tag; this.children = []; this.attributes = {}; this.events = new Map(); this.value = ""; }
     append(...children) { this.children.push(...children); }
     setAttribute(key, value) { this.attributes[key] = String(value); }
     removeAttribute(key) { delete this.attributes[key]; }
     addEventListener(type, work) { this.events.set(type, work); }
-    focus() {}
+    focus() { focused = this; }
     setSelectionRange() {}
     async dispatch(type, values = {}) { await this.events.get(type)?.({ preventDefault() {}, ...values }); }
   }
   const document = { createElement: (tag) => new Element(tag) };
-  let submitted;
-  const form = createJourneyBirthForm({ document, onSubmit: (value) => { submitted = value; } });
+  const form = createJourneyBirthForm({ document, ...options });
   const descendants = (element) => [element, ...element.children.flatMap(descendants)];
   const elements = descendants(form.element);
-  const input = (name) => elements.find((element) => element.tag === "input" && element.name === name);
-  const radios = (name) => elements.filter((element) => element.type === "radio" && element.name === name);
+  return { form, elements, focused: () => focused,
+    input: (name) => elements.find((element) => element.tag === "input" && element.name === name),
+    radios: (name) => elements.filter((element) => element.type === "radio" && element.name === name) };
+}
+
+test("the mobile form separates numeric year, month and day while preserving the existing time and radio defaults", async () => {
+  let submitted;
+  const { form, input, radios, focused } = birthFormFixture({ onSubmit: (value) => { submitted = value; } });
   assert.deepEqual(radios("gender").map((element) => [element.value, element.checked]), [["male", true], ["female", false]]);
   assert.equal(radios("calendar").find((element) => element.checked).value, "solar");
-  const date = input("birth_date"); const time = input("birth_time");
-  assert.equal(date.attributes.inputmode, "numeric");
-  assert.equal(time.attributes.inputmode, "numeric");
-  assert.equal(date.type, "text");
+  assert.equal(input("birth_date"), undefined, "a combined date field cannot invite an eight-digit entry mistake");
+  for (const [name, length] of [["year", 4], ["month", 2], ["day", 2]]) {
+    assert.equal(input(name).type, "text");
+    assert.equal(input(name).attributes.inputmode, "numeric");
+    assert.equal(input(name).maxLength, length);
+  }
+  const year = input("year"); const month = input("month"); const day = input("day"); const time = input("birth_time");
+  year.value = "19a90"; await year.dispatch("input");
+  assert.equal(year.value, "1990");
+  assert.equal(focused(), month, "a complete year advances to the separate month field");
+  month.value = "1"; month.focus(); await month.dispatch("input");
+  assert.equal(focused(), month, "the first month digit must remain editable, for example 1 before 12");
+  month.value = "05"; await month.dispatch("input");
+  assert.equal(focused(), day);
+  day.value = "17extra"; await day.dispatch("input");
+  assert.equal(day.value, "17");
+  assert.equal(submitted, undefined, "completing the day field must not submit an unfinished profile");
+  let prevented = false;
+  await day.dispatch("keydown", { key: "Enter", preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(focused(), time, "Enter in the day field continues to the time input instead of submitting");
   assert.equal(time.type, "text");
-  date.value = "1990-05-17"; await date.dispatch("input");
-  assert.equal(date.value, "19900517");
+  assert.equal(time.attributes.inputmode, "numeric");
   time.value = "09"; await time.dispatch("input", { inputType: "insertText" });
   assert.equal(time.value, "09:");
   time.value = "09"; await time.dispatch("input", { inputType: "deleteContentBackward" });
@@ -280,11 +302,61 @@ test("the mobile form starts with male and solar radios and submits unknown time
   const unknown = input("time_unknown"); unknown.checked = true; await unknown.dispatch("change");
   assert.equal(time.disabled, true);
   await form.element.dispatch("submit");
-  assert.equal(submitted.birth.hour, null);
-  assert.equal(submitted.birth.minute, null);
-  assert.equal(submitted.birth.time_unknown, true);
-  assert.equal(submitted.birth.gender, "male");
-  assert.equal(submitted.birth.calendar, "solar");
+  assert.deepEqual(submitted.birth, birth({ hour: null, minute: null, time_unknown: true }));
+});
+
+test("split date validation accepts one-digit month/day and never falls back to a stale combined date", () => {
+  const input = { year: "2000", month: "2", day: "9", birth_time: "09:30" };
+  const parsed = readJourneyBirth(input, { today: "2026-12-10" });
+  assert.equal(parsed.year, 2000);
+  assert.equal(parsed.month, 2);
+  assert.equal(parsed.day, 9);
+  assert.equal(parsed.hour, 9);
+  assert.equal(parsed.minute, 30);
+  const preferred = readJourneyBirth({ birth_date: "19900517", ...input }, { today: "2026-12-10" });
+  assert.equal(preferred.year, 2000, "the visible split fields are the source of truth");
+  for (const field of ["year", "month", "day"]) {
+    for (const invalid of ["", "x", field === "year" ? "200" : "000"]) {
+      assert.throws(() => readJourneyBirth({ ...input, birth_date: "19900517", [field]: invalid }, { today: "2026-12-10" }),
+        { field }, `invalid ${field} cannot silently use the old combined date`);
+    }
+    const missing = { ...input, birth_date: "19900517" }; delete missing[field];
+    assert.throws(() => readJourneyBirth(missing, { today: "2026-12-10" }), { field });
+  }
+});
+
+test("separate birth dates validate leap years, impossible dates, future dates and lunar day limits", () => {
+  const input = { year: "2000", month: "2", day: "29", birth_time: "09:30" };
+  assert.doesNotThrow(() => readJourneyBirth(input, { today: "2026-12-10" }));
+  for (const patch of [
+    { year: "1900" }, { year: "1990", month: "2", day: "30" }, { month: "4", day: "31" },
+    { year: "2027", month: "1", day: "1" }, { year: "2026", month: "12", day: "11" },
+    { month: "0" }, { month: "13" }, { day: "0" }, { day: "32" },
+    { calendar: "lunar", month: "5", day: "31" },
+  ]) assert.throws(() => readJourneyBirth({ ...input, ...patch }, { today: "2026-12-10" }));
+  assert.doesNotThrow(() => readJourneyBirth({ ...input, calendar: "lunar", month: "5", day: "30" }, { today: "2026-12-10" }));
+});
+
+test("editing an existing profile fills all date parts and focuses the mistaken day without losing the saved input", async () => {
+  let submitted;
+  const profile = { id: "profile-existing", name: "샘플 가족", relation: "family", birth: birth() };
+  const { form, input, focused } = birthFormFixture({ profile, onSubmit: (value) => { submitted = value; } });
+  assert.equal(input("year").value, "1990");
+  assert.equal(Number(input("month").value), 5);
+  assert.equal(Number(input("day").value), 17);
+  assert.equal(input("birth_time").value, "09:30");
+  input("month").value = "2"; input("day").value = "31";
+  await form.element.dispatch("submit");
+  assert.equal(submitted, undefined);
+  assert.equal(focused(), input("day"));
+  assert.equal(input("day").attributes["aria-invalid"], "true");
+  assert.equal(input("year").value, "1990");
+  assert.equal(input("month").value, "2");
+  input("year").value = "2000"; input("day").value = "29";
+  await form.element.dispatch("submit");
+  assert.equal(submitted.id, profile.id);
+  assert.equal(submitted.name, profile.name);
+  assert.deepEqual(submitted.birth, birth({ year: 2000, month: 2, day: 29 }));
 });
 
 test("birth validation rejects impossible dates and times without replacing them with a default", () => {

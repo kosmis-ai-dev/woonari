@@ -57,6 +57,12 @@
       "by": "ai",
       "change": "CR-051",
       "text": "T-086 실제 배포 완료 — 전용 실제 계정·기존 버킷/CloudFront/발급 인증서 일치와 이전 상태 비공개 백업 확인. 공식 ./woonari front deploy가 clean env 모의빌드 정적10파일을 업로드했고 기존 배포/객체버전을 보존했다. CDN/woonari.com/www의 전체SHA256/MIME·HTTP→HTTPS·S3직접403 통과, 공개 인트로→가입선택/마스코트 로딩·미리보기패널0 확인. 검증UTC 2026-12-10T10:25:44Z. API/DB/OAuth/PG/AI 변경/실제과금0."
+    },
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-052",
+      "text": "T-085 재검증 통과: 년월일분리/팔레트수정이 구매키/저장본문/아리머니를변경하지않음"
     }
   ]
 }
