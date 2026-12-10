@@ -1,6 +1,6 @@
 /** CR-038 / T-063: owner-scoped saju profiles, summaries and Manse graphics. */
 import { AuthApiError, startFrontend } from "./auth-api.js";
-import { createFrontendClient } from "./frontend-client.js";
+import { createFrontendClient, frontendDataMode } from "./frontend-client.js";
 import { createAuthUI } from "./auth-ui.js";
 import { createMemberBirthForm, readMemberBirth, readRelatedProfile } from "./member-form.js";
 import { renderMemberSaju } from "./saju-view.js";
@@ -351,5 +351,8 @@ function mountMemberPage() {
 }
 
 if (typeof globalThis.document !== "undefined") {
-  startFrontend(globalThis.location, mountMemberPage);
+  startFrontend(globalThis.location, () => {
+    if (frontendDataMode() === "mock") void import("./journey.js").then(({ mountJourney }) => mountJourney({ container: document.querySelector("#member-app"), initialScreen: "profiles" }));
+    else mountMemberPage();
+  });
 }

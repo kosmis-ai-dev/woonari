@@ -54,6 +54,8 @@ def test_published_clone_uses_its_own_repository_root(tmp_path):
     "front", "front/public/images", "front/public/images/mascot.png",
     "front/public/js/main.js", "front/vite.config.js", "front/package-lock.json",
     "front/public/js/mock-client.js", "front/public/js/frontend-client.js",
+    "front/public/js/journey.js", "front/public/js/journey-store.js",
+    "front/public/js/journey-birth.js", "front/public/css/journey.css",
 ])
 def test_reviewed_frontend_paths_are_allowed(relative):
     assert subject._python_path(relative)

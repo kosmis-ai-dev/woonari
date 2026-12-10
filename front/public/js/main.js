@@ -4,9 +4,13 @@ import MASCOT from "../images/mascot.png";
 import { createFortuneDialog } from "./fortune-form.js";
 import { createAuthUI } from "./auth-ui.js";
 import { startFrontend } from "./auth-api.js";
-import { createFrontendClient } from "./frontend-client.js";
+import { createFrontendClient, frontendDataMode } from "./frontend-client.js";
+import { mountJourney } from "./journey.js";
 
-startFrontend(globalThis.location, mountMain);
+startFrontend(globalThis.location, () => {
+  if (frontendDataMode() === "mock") mountJourney({ container: document.querySelector("#app") });
+  else mountMain();
+});
 
 function mountMain() {
 

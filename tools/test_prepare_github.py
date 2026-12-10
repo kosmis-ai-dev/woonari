@@ -120,6 +120,8 @@ def test_runtime_logic_is_never_silently_changed_by_credential_sanitization():
     "front/public/js/fortune-result.js",
     "front/public/js/auth-api.js", "front/public/js/auth-ui.js",
     "front/public/js/mock-client.js", "front/public/js/frontend-client.js",
+    "front/public/js/journey.js", "front/public/js/journey-store.js",
+    "front/public/js/journey-birth.js", "front/public/css/journey.css",
     "front/public/my-saju.html", "front/public/js/my-saju.js",
     "front/public/js/member-form.js",
     "front/public/js/saju-view.js", "front/public/js/birth-input.js",
