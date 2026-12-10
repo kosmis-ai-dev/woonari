@@ -1,5 +1,6 @@
 /** CR-032 / T-053: a provider chooser and confirmed, in-memory login status. */
-import { AuthApiError, LOGIN_PROVIDERS, browserLoginUrl, consumeLoginOutcome, createAuthClient } from "./auth-api.js";
+import { AuthApiError, LOGIN_PROVIDERS, browserLoginUrl, consumeLoginOutcome } from "./auth-api.js";
+import { createFrontendClient } from "./frontend-client.js";
 
 function node(document, tag, className, text) {
   const element = document.createElement(tag);
@@ -15,7 +16,7 @@ function button(document, className, text) {
 }
 
 export function createAuthUI({ container, noticeElement, document = globalThis.document,
-  location = globalThis.location, history = globalThis.history, client = createAuthClient(),
+  location = globalThis.location, history = globalThis.history, client = createFrontendClient(),
   navigate = (url) => location.assign(url), onSessionChange = () => {}, loadOverviewOnEntry = false,
   onOverviewError = () => {},
   eventTarget = document.defaultView || globalThis.window,
@@ -48,7 +49,9 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
   close.setAttribute("aria-label", "로그인 화면 닫기");
   heading.append(title, close);
   const content = node(document, "div", "auth-dialog-content");
-  const intro = node(document, "p", "auth-intro", "편한 방법으로 로그인해 주세요.");
+  const intro = node(document, "p", "auth-intro", client.isMock
+    ? "화면 확인용 로그인이에요. 어떤 방법을 선택해도 샘플 회원으로 바로 시작해요."
+    : "편한 방법으로 로그인해 주세요.");
   const status = node(document, "p", "auth-availability");
   status.setAttribute("role", "status");
   const list = node(document, "div", "auth-provider-list");
@@ -119,7 +122,7 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
     login.hidden = state.authenticated;
     account.hidden = !state.authenticated;
     nickname.textContent = state.authenticated ? `${state.user.nickname}님` : "";
-    if (state.authenticated && dialog.open) dialog.close();
+    if (state.authenticated && dialog.open && (!client.isMock || navigating)) dialog.close();
     if (notify) onSessionChange(state, overview);
   }
 
@@ -221,11 +224,11 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
   }
 
   async function open(trigger = login) {
-    if (destroyed || dialog.open || state.authenticated) return;
+    if (destroyed || dialog.open || (state.authenticated && !client.isMock)) return;
     opener = trigger;
     navigating = false;
     dialog.showModal();
-    return Promise.allSettled([loadProviders(), refreshSession()]);
+    return Promise.allSettled([loadProviders(), ...(client.isMock ? [] : [refreshSession()])]);
   }
 
   login.addEventListener("click", () => open(login));
@@ -239,10 +242,20 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
     (state.authenticated ? logout : opener)?.focus();
   });
   for (const provider of LOGIN_PROVIDERS) {
-    providerButtons.get(provider.provider).choice.addEventListener("click", () => {
+    providerButtons.get(provider.provider).choice.addEventListener("click", async () => {
       const selected = providers.find((item) => item.provider === provider.provider);
       if (!selected?.configured || navigating) return;
       try {
+        if (client.isMock) {
+          navigating = true;
+          for (const { choice } of providerButtons.values()) choice.disabled = true;
+          status.textContent = "샘플 회원으로 시작하고 있어요.";
+          await client.login(selected.provider);
+          cancelSessionCheck();
+          await refreshSession({ includeOverview: loadOverviewOnEntry });
+          if (!destroyed) announce("샘플 회원으로 로그인했어요.");
+          return;
+        }
         const url = browserLoginUrl(selected.provider, selected.login_path, location.origin);
         navigating = true;
         for (const { choice } of providerButtons.values()) choice.disabled = true;
@@ -287,7 +300,7 @@ export function createAuthUI({ container, noticeElement, document = globalThis.d
   eventTarget?.addEventListener("pageshow", revalidatePageShow);
   document.addEventListener?.("visibilitychange", revalidateVisibleSession);
   try {
-    sessionChannel = channelFactory("woonari-session-changes");
+    sessionChannel = client.isMock ? null : channelFactory("woonari-session-changes");
     sessionChannel?.addEventListener("message", receiveSessionChange);
   } catch {
     sessionChannel?.close();

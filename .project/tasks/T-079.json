@@ -1,0 +1,43 @@
+{
+  "id": "T-079",
+  "title": "프론트 전체 모의데이터·자유 화면 이동",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F13",
+    "F16",
+    "F05"
+  ],
+  "dependsOn": [],
+  "changes": [
+    "CR-048"
+  ],
+  "description": "프론트 기본 모드를 API/DB 없이 동작하는 모의데이터로 전환한다.\n로그인·개인/가족 사주 등록과 수정·만세력·오행·15종 운세 결과를 샘플로 제공하고 화면 이동을 자유롭게 한다. 이후 명시 설정으로 기존 실제 API 클라이언트를 다시 연결할 수 있게 한다.",
+  "acceptance": [
+    "API/DB/OAuth/AI 호출 없이 기본 샘플 회원과 사주·오행·15종 운세 화면을 표시한다.",
+    "개인·가족 사주 등록/수정/선택과 로그인/로그아웃을 모의 처리하고 페이지 전환·새로고침에서 편집 상태를 유지한다.",
+    "모의 모드와 샘플임을 표시하며 로그인·빈 등록·사주·운세 화면을 바로 확인한다.",
+    "명시적 빌드 설정으로 기존 API 연결을 선택할 수 있고 실제 API의 인증정책은 유지한다.",
+    "모바일/데스크톱·실제 빌드·관련 회귀 검증과 현재 명세·게시 명시 목록을 갱신한다."
+  ],
+  "tests": [
+    "node --test tools/test_frontend_mock.mjs tools/test_frontend_auth.mjs tools/test_member_page.mjs tools/test_fortune_form.mjs tools/test_frontend_client.mjs",
+    "cd front && npm run build"
+  ],
+  "createdAt": "2026-12-10",
+  "updatedAt": "2026-12-10",
+  "history": [
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-048",
+      "text": "착수 — CR-048 화면 개발용 모의데이터 전환"
+    },
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-048",
+      "text": "완료 — Node130개 통과, 모의/API 양모드 Vite빌드·관련Ruff·게시/격리Git/정적배포 도구 검증, 브라우저 로그인/등록/사주·오행/운세와320px 확인. 운영 배포/API/DB/AI 호출 없음."
+    }
+  ]
+}

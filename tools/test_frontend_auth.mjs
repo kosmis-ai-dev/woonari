@@ -494,6 +494,42 @@ function setup({ client = {}, href = "http://localhost:5178/", eventTarget = new
     provider: (id) => document.elements.find((element) => element.attributes["data-provider"] === id) };
 }
 
+test("mock login preview stays open through session revalidation and closes only after a provider choice", async () => {
+  let sessionChecks = 0;
+  const loginChoices = [];
+  const view = setup({
+    client: { isMock: true,
+      session: async () => { sessionChecks += 1; return member; },
+      providers: async () => readProviders(providerData(true)),
+      login: async (provider) => { loginChoices.push(provider); return member; },
+    },
+    channelFactory: () => assert.fail("Mock login must not subscribe to real session signals"),
+  });
+  await view.ui.ready;
+  assert.equal(view.find("auth-account").hidden, false);
+  const trigger = view.document.createElement("button");
+  await view.ui.open(trigger);
+  assert.equal(view.find("auth-dialog").open, true, "An authenticated sample member can inspect the login screen");
+  for (const lifecycle of [
+    () => view.eventTarget.emit("focus"),
+    () => view.document.emit("visibilitychange"),
+    () => view.eventTarget.emit("pageshow"),
+  ]) {
+    await lifecycle();
+    assert.equal(view.find("auth-dialog").open, true, "Background session checks preserve the preview chooser");
+  }
+  assert.equal(sessionChecks, 4);
+  assert.deepEqual(loginChoices, []);
+  await view.provider("naver").emit("click");
+  assert.deepEqual(loginChoices, ["naver"]);
+  assert.equal(view.find("auth-dialog").open, false);
+  assert.equal(view.find("auth-account").hidden, false);
+  assert.equal(view.document.activeElement, view.find("auth-logout-button"));
+  assert.deepEqual(view.destinations, [], "The sample choice must not navigate to an OAuth provider");
+  assert.ok(view.notice.textContent.includes("샘플 회원으로 로그인"));
+  view.ui.destroy();
+});
+
 test("page entry renders immediately and shares a pending session check with page events", async () => {
   const calls = [];
   let complete;

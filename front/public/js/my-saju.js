@@ -1,5 +1,7 @@
 /** CR-038 / T-063: owner-scoped saju profiles, summaries and Manse graphics. */
-import { AuthApiError, createAuthClient, startFrontend } from "./auth-api.js";
+import { AuthApiError, startFrontend } from "./auth-api.js";
+import { createFrontendClient } from "./frontend-client.js";
+import { mountMockTools } from "./mock-ui.js";
 import { createAuthUI } from "./auth-ui.js";
 import { createMemberBirthForm, readMemberBirth, readRelatedProfile } from "./member-form.js";
 import { renderMemberSaju } from "./saju-view.js";
@@ -46,7 +48,9 @@ export function createMemberPage({ container, document = globalThis.document, cl
   const form = createMemberBirthForm(document, { includeProfileFields: true });
   const cancel = node(document, "button", "btn btn-ghost member-edit-cancel", "취소"); cancel.type = "button";
   editor.append(editorTitle, required, form.element, cancel,
-    node(document, "p", "privacy-note", "내 계정에 저장하는 정보예요. 브라우저 저장소에는 보관하지 않아요."));
+    node(document, "p", "privacy-note", client.isMock
+      ? "화면 확인용 예시만 입력해 주세요. 이 탭에서만 임시 보관하며 실제 계정에는 저장하지 않아요."
+      : "내 계정에 저장하는 정보예요. 브라우저 저장소에는 보관하지 않아요."));
   const result = node(document, "div", "member-manse");
   const chartError = node(document, "p", "member-manse-error"); chartError.hidden = true; chartError.setAttribute("role", "status");
   const chartRetry = node(document, "button", "btn btn-ghost member-manse-retry", "만세력 다시 확인"); chartRetry.type = "button"; chartRetry.hidden = true;
@@ -331,7 +335,7 @@ export function createMemberPage({ container, document = globalThis.document, cl
 function mountMemberPage() {
   const app = document.querySelector("#member-app");
   const container = app.querySelector("main");
-  const client = createAuthClient();
+  const client = createFrontendClient();
   let auth;
   const page = createMemberPage({ container, client, heading: container.querySelector(".member-title"),
     statusElement: container.querySelector(".member-status"),
@@ -340,6 +344,7 @@ function mountMemberPage() {
   auth = createAuthUI({ container: app.querySelector("[data-auth-container]"), noticeElement: app.querySelector("[data-auth-notice]"), client,
     loadOverviewOnEntry: true, onOverviewError: page.showOverviewError,
     onSessionChange: (value, overview) => { void page.updateSession(value, overview); } });
+  mountMockTools({ client, auth, container: app.querySelector(".site") });
   for (const link of document.querySelectorAll("[data-member-font]")) {
     const applyFont = () => { link.media = "all"; };
     if (link.sheet) applyFont();

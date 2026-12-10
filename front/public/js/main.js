@@ -3,7 +3,9 @@ import { SERVICE_GROUPS, SERVICES } from "./services.js";
 import MASCOT from "../images/mascot.png";
 import { createFortuneDialog } from "./fortune-form.js";
 import { createAuthUI } from "./auth-ui.js";
-import { createAuthClient, startFrontend } from "./auth-api.js";
+import { startFrontend } from "./auth-api.js";
+import { createFrontendClient } from "./frontend-client.js";
+import { mountMockTools } from "./mock-ui.js";
 
 startFrontend(globalThis.location, mountMain);
 
@@ -141,7 +143,8 @@ function mountMain() {
   const toast = app.querySelector(".toast");
   const toastTitle = app.querySelector(".toast-title");
   const toastBody = app.querySelector(".toast-body");
-  const client = createAuthClient();
+  const client = createFrontendClient();
+  if (client.isMock) app.querySelector(".soon p").textContent = "지금은 화면을 확인하는 샘플 데이터예요. 입력한 예시는 이 탭에서만 임시 보관하고 실제 계정에는 저장하지 않아요.";
   let auth;
   const fortuneDialog = createFortuneDialog({ mascotUrl: MASCOT, client,
     onLogin: (trigger) => auth.open(trigger),
@@ -155,11 +158,12 @@ function mountMain() {
     client,
     onSessionChange(session) {
       fortuneDialog.updateSession(session);
-      if (session.authenticated && session.requires_birth_registration) {
+      if (!client.isMock && session.authenticated && session.requires_birth_registration) {
         globalThis.location.replace("/my-saju.html");
       }
     },
   });
+  mountMockTools({ client, auth, container: app.querySelector(".site") });
   let toastTimer;
 
   function showToast(title, body) {

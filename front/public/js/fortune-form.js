@@ -1,5 +1,5 @@
 /** CR-039 / T-065: one accessible input/result dialog for the selected services. */
-import { createAuthClient } from "./auth-api.js";
+import { createFrontendClient } from "./frontend-client.js";
 import { createBirthInput, readMemberBirth } from "./birth-input.js";
 import { renderMemberSaju } from "./saju-view.js";
 import { renderFortuneResult } from "./fortune-result.js";
@@ -174,7 +174,7 @@ function createPersonPicker(document, { prefix, title, onChange }) {
   };
 }
 
-export function createFortuneDialog({ mascotUrl, client = createAuthClient(), document = globalThis.document,
+export function createFortuneDialog({ mascotUrl, client = createFrontendClient(), document = globalThis.document,
   onLogin = () => {}, onSessionExpired = () => {}, onVerifiedSession = () => {},
   onRegistrationRequired = () => globalThis.location.assign("/my-saju.html") } = {}) {
   const node = (tag, className, text) => element(document, tag, className, text);
@@ -303,7 +303,7 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
     const controller = new AbortController(); activeController = controller; const revision = epoch; const requestOwner = ownerId;
     // This immutable snapshot is used for both preview and the single generation request.
     payload.birth = Object.freeze({ ...payload.birth }); if (payload.partner) payload.partner = Object.freeze({ ...payload.partner }); Object.freeze(payload);
-    setBusy(true, "선택한 사주로 만세력을 계산하고 있어요.");
+    setBusy(true, client.isMock ? "샘플 만세력과 오행을 준비하고 있어요." : "선택한 사주로 만세력을 계산하고 있어요.");
     try {
       const result = await client.readFortune(currentService, payload, {
         ownerId: requestOwner, signal: controller.signal,
@@ -314,13 +314,16 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
           preview.replaceChildren(renderMemberSaju(calculations.saju, document, { title: `${selected.name}의 만세력` }),
             ...(paired ? [renderMemberSaju(calculations.partner_saju, document, { title: `${paired.name}의 만세력` })] : []));
           preview.hidden = false; form.hidden = true; content.scrollTop = 0;
-          progressText.textContent = "이 사주를 바탕으로 풀이를 쓰고 있어요. 아래에서 만세력과 오행을 먼저 살펴보세요.";
+          progressText.textContent = client.isMock
+            ? "화면 확인용 샘플이에요. 만세력과 오행을 살펴보는 동안 예시 풀이를 준비해요."
+            : "이 사주를 바탕으로 풀이를 쓰고 있어요. 아래에서 만세력과 오행을 먼저 살펴보세요.";
           progressTimers = [setTimeout(() => { progressText.textContent = "나를 위한 풀이를 조금 더 살펴보고 있어요. 만세력과 오행을 보며 잠시 기다려 주세요."; }, 25000),
             setTimeout(() => { progressText.textContent = "풀이가 길어지고 있어요. 이 화면에서 잠시만 더 기다려 주세요."; }, 65000)];
         },
       });
       if (!valid(revision, controller)) return;
       resultBox.replaceChildren(node("p", "fortune-selected-name", `${selected.name}${paired ? ` · ${paired.name}` : ""}의 운세`), renderFortuneResult(result, currentService, document));
+      if (client.isMock) resultBox.prepend(node("p", "fortune-profile-note", "샘플 운세 · 입력한 사주로 실제 계산한 결과가 아니에요."));
       resultBox.hidden = false; preview.hidden = true; form.hidden = true; again.hidden = false;
       resultBox.setAttribute("tabindex", "-1"); resultBox.focus(); content.scrollTop = 0;
     } catch (value) {
@@ -344,7 +347,9 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
         if (session.requires_birth_registration || !profile?.birth) { closeAndClear(); onRegistrationRequired(); return; }
         ownRecord = { id: "self", name: "본인", birth: readMemberBirth(profile.birth) };
         ownerId = session.user.id; title.textContent = service.name;
-        note.textContent = SERVICE_NOTES[service.id] || "저장된 사주를 고르면 바로 나를 위한 운세를 볼 수 있어요.";
+        note.textContent = client.isMock
+          ? "화면 확인용 샘플이에요. 저장된 예시를 고르거나 직접 입력해 모든 단계를 확인해 보세요."
+          : SERVICE_NOTES[service.id] || "저장된 사주를 고르면 바로 나를 위한 운세를 볼 수 있어요.";
         const options = serviceOptions(service); partnerPicker.element.hidden = !options.requiresPartner;
         dateLabel.hidden = options.annual; yearLabel.hidden = !options.annual; dateInput.disabled = options.annual; yearInput.disabled = !options.annual;
         dateInput.value = koreanToday(); yearInput.value = options.annual ? defaultTarget(service) : koreanToday().slice(0, 4);
@@ -362,7 +367,7 @@ export function createFortuneDialog({ mascotUrl, client = createAuthClient(), do
       } finally { if (openingController === controller) openingController = undefined; }
     },
     updateSession(value) {
-      if (ownerId && (!value.authenticated || value.user?.id !== ownerId || value.requires_birth_registration)) closeAndClear();
+      if (ownerId && (!value.authenticated || value.user?.id !== ownerId || (!client.isMock && value.requires_birth_registration))) closeAndClear();
       else if (openingController && !value.authenticated) {
         const trigger = opener; closeAndClear(); onLogin(trigger);
       }

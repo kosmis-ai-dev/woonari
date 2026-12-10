@@ -1,0 +1,41 @@
+{
+  "id": "T-080",
+  "title": "모의 프론트 빌드·게시 경계 재검증",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F14"
+  ],
+  "dependsOn": [
+    "T-079"
+  ],
+  "changes": [
+    "CR-048"
+  ],
+  "description": "모의 모드 추가 후 두 HTML 빌드와 게시 명시 목록을 확인한다. 실제 AWS 배포는 수행하지 않는다.",
+  "acceptance": [
+    "두 페이지 빌드와 검토된 소스 게시 목록 회귀 통과",
+    "운영 배포·API/DB/인증 설정 변경 없이 명세 동기화"
+  ],
+  "tests": [
+    "tools/test_prepare_github.py",
+    "tools/test_frontend_deploy.py",
+    "front npm run build"
+  ],
+  "createdAt": "2026-12-10",
+  "updatedAt": "2026-12-10",
+  "history": [
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-048",
+      "text": "모의 프론트 변경 영향으로 정적 빌드·게시 경계 재검증"
+    },
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-048",
+      "text": "완료 — Node130개 통과, 모의/API 양모드 Vite빌드·관련Ruff·게시/격리Git/정적배포 도구 검증, 브라우저 로그인/등록/사주·오행/운세와320px 확인. 운영 배포/API/DB/AI 호출 없음."
+    }
+  ]
+}
