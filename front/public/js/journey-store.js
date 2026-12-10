@@ -1,4 +1,4 @@
-/** CR-050 / T-082: browser-only onboarding, saved readings and illustrative payments. */
+/** CR-050 / T-082; CR-053 / T-090: browser-only journeys and restartable onboarding. */
 import { readMemberBirth } from "./birth-input.js";
 import { mockFortune, mockSaju } from "./mock-client.js";
 import { findService, serviceOptions } from "./services.js";
@@ -44,7 +44,7 @@ function defaultStorage() {
 }
 function emptyState() {
   return { version: 1, authenticated: false, user: null, sessionExpiresAt: 0,
-    profiles: [], selectedProfileId: null, requiresProfileSelection: false,
+    profiles: [], selectedProfileId: null, requiresProfileSelection: false, requiresBirthRegistration: false,
     readings: [], balance: 0, transactions: [], sequence: 0 };
 }
 function kstDate(timestamp) { return new Date(timestamp + 9 * 3600000).toISOString().slice(0, 10); }
@@ -101,7 +101,9 @@ function validSavedState(raw) {
     }
     if (new Set(raw.readings.map(({ id }) => id)).size !== raw.readings.length
       || new Set(raw.readings.map(({ key }) => key)).size !== raw.readings.length) return null;
-    return { ...emptyState(), ...copy(raw), profiles, requiresProfileSelection: raw.requiresProfileSelection === true };
+    return { ...emptyState(), ...copy(raw), profiles,
+      requiresProfileSelection: raw.requiresProfileSelection === true,
+      requiresBirthRegistration: raw.requiresBirthRegistration === true };
   } catch { return null; }
 }
 
@@ -138,7 +140,7 @@ export function createJourneyStore({ storage = defaultStorage(), now = Date.now 
       } catch { failedStorage.add(storageObject); state = fallback(); }
     } else state = fallback();
     if (state.authenticated && state.sessionExpiresAt <= timestamp()) {
-      state.authenticated = false; state.requiresProfileSelection = false; save(state);
+      state.authenticated = false; state.requiresProfileSelection = false; state.requiresBirthRegistration = false; save(state);
     }
     return state;
   }
@@ -153,7 +155,7 @@ export function createJourneyStore({ storage = defaultStorage(), now = Date.now 
   }
   function selectedProfile(state) {
     requireSession(state);
-    if (!state.selectedProfileId || state.requiresProfileSelection) throw new JourneyError("먼저 사주를 선택해 주세요.", "profile_required");
+    if (!state.selectedProfileId || state.requiresProfileSelection || state.requiresBirthRegistration) throw new JourneyError("먼저 사주를 선택해 주세요.", "profile_required");
     return profileById(state, state.selectedProfileId);
   }
   function nextId(state, kind) { state.sequence += 1; return `${kind}-${state.sequence}`; }
@@ -197,9 +199,9 @@ export function createJourneyStore({ storage = defaultStorage(), now = Date.now 
     const state = load();
     state.user = { id: USER_ID, nickname: "샘플 회원", provider };
     state.authenticated = true; state.sessionExpiresAt = timestamp() + DAY_MS * 2;
-    state.requiresProfileSelection = state.profiles.length > 0;
-    if (!state.profiles.length) state.selectedProfileId = null;
-    if (signup && state.profiles.length === 0) state.requiresProfileSelection = false;
+    state.requiresBirthRegistration = signup;
+    state.requiresProfileSelection = !signup && state.profiles.length > 0;
+    if (signup || !state.profiles.length) state.selectedProfileId = null;
     save(state); return copy(state);
   }
   const api = {
@@ -207,7 +209,8 @@ export function createJourneyStore({ storage = defaultStorage(), now = Date.now 
     signup(provider = "naver") { return authenticate(provider, true); },
     login(provider = "naver") { return authenticate(provider, false); },
     logout() {
-      const state = load(); state.authenticated = false; state.sessionExpiresAt = 0; state.requiresProfileSelection = false;
+      const state = load(); state.authenticated = false; state.user = null; state.sessionExpiresAt = 0;
+      state.selectedProfileId = null; state.requiresProfileSelection = false; state.requiresBirthRegistration = false;
       save(state); return copy(state);
     },
     saveProfile(value) {
@@ -223,7 +226,7 @@ export function createJourneyStore({ storage = defaultStorage(), now = Date.now 
         createdAt: previous?.createdAt || timestamp(), updatedAt: timestamp() };
       if (previous) state.profiles = state.profiles.map((item) => item.id === profile.id ? profile : item);
       else state.profiles.push(profile);
-      state.selectedProfileId = profile.id; state.requiresProfileSelection = false;
+      state.selectedProfileId = profile.id; state.requiresProfileSelection = false; state.requiresBirthRegistration = false;
       save(state); return copy(profile);
     },
     selectProfile(id) {

@@ -1,0 +1,40 @@
+{
+  "id": "T-091",
+  "title": "선명한 분홍·로즈 대비 강화",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F13"
+  ],
+  "dependsOn": [],
+  "changes": [
+    "CR-053"
+  ],
+  "description": "현재 분홍빛 브랜드를 유지하면서 핵심버튼·추천카드·배경과 글씨 대비를 강화한다.",
+  "acceptance": [
+    "분홍·로즈·펄/샴페인 가족 유지·원래회원틸/의미색 유지",
+    "흰글씨 CTA/대표카드 대비·본문/보조문구 가독성",
+    "기존 배치·년월일3필드·모바일폭 유지"
+  ],
+  "tests": [
+    "tools/test_journey.mjs",
+    "기존프론트회귀·Vite build·실제 모바일 흐름",
+    "./woonari front deploy"
+  ],
+  "createdAt": "2026-12-10",
+  "updatedAt": "2026-12-10",
+  "history": [
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-053",
+      "text": "착수"
+    },
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-053",
+      "text": "구현 완료 — Node148개/양모드빌드, 실제320/390px 로그아웃·재가입/정상로그인·구매/900아리보존·가로넘침0 확인"
+    }
+  ]
+}

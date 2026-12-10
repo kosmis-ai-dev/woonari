@@ -50,8 +50,8 @@ export function mountJourney({ container, store = createJourneyStore(), initialS
     setTimeout(() => { if (toast.isConnected) toast.hidden = true; }, 3200);
   }
   function header(state, { back, title = '' } = {}) {
-    const showBalance = state.authenticated && state.profiles.length && !state.requiresProfileSelection;
-    return '<header class="j-header">' + (back ? '<button class="j-icon-button" data-go="' + esc(back) + '" aria-label="이전 화면">←</button>' : brandMark({size:'sm'})) + (title ? '<span class="j-header-title">' + esc(title) + '</span>' : '') + '<div class="j-header-end">' + (showBalance ? '<button class="j-balance" data-go="wallet" aria-label="아리머니 잔액 ' + money(state.balance) + '아리"><span class="j-ari-symbol">a</span>' + money(state.balance) + '</button>' : state.authenticated ? '<span class="j-muted">' + (state.profiles.length ? '사주 선택' : '사주 입력') + '</span>' : '<button class="j-text-button" data-go="login">로그인</button>') + '</div></header>';
+    const showBalance = state.authenticated && state.profiles.length && !state.requiresProfileSelection && !state.requiresBirthRegistration;
+    return '<header class="j-header">' + (back ? '<button class="j-icon-button" data-go="' + esc(back) + '" aria-label="이전 화면">←</button>' : brandMark({size:'sm'})) + (title ? '<span class="j-header-title">' + esc(title) + '</span>' : '') + '<div class="j-header-end">' + (showBalance ? '<button class="j-balance" data-go="wallet" aria-label="아리머니 잔액 ' + money(state.balance) + '아리"><span class="j-ari-symbol">a</span>' + money(state.balance) + '</button>' : state.authenticated ? '<span class="j-muted">' + (state.requiresBirthRegistration || !state.profiles.length ? '사주 입력' : '사주 선택') + '</span>' : '<button class="j-text-button" data-go="login">로그인</button>') + '</div></header>';
   }
   function nav(active) {
     return '<nav class="j-nav" aria-label="주요 메뉴">' + [['fortunes','✦','운세'],['library','▣','보관함'],['wallet','ⓐ','아리머니'],['profiles','♧','내 사주']].map(([id,icon,name]) => '<button data-go="' + id + '"' + (id === active ? ' class="is-active" aria-current="page"' : '') + '><span aria-hidden="true">' + icon + '</span>' + name + '</button>').join('') + '</nav>';
@@ -66,8 +66,8 @@ export function mountJourney({ container, store = createJourneyStore(), initialS
     return frame(state, '<section class="j-auth-screen"><div class="j-small-mascot">' + thumbnail('', '운아리') + '</div><p class="j-eyebrow">' + (signup ? '운아리와 첫 만남' : '다시 만나서 반가워') + '</p><h1>' + (signup ? '너의 이야기가<br>궁금해.' : '우리, 지난 이야기부터<br>이어가 볼까?') + '</h1><p class="j-subtitle">' + (signup ? '간편하게 가입하고 사주를 알려줘.<br>너에게 꼭 맞는 이야기를 함께 찾아볼게.' : '로그인하고 오늘 살펴볼 사주를 골라줘.<br>구매한 운세와 대화도 그대로 기다리고 있어.') + '</p><div class="j-social-list"><button class="j-social j-social-naver" data-auth="naver" data-mode="' + (signup ? 'signup' : 'login') + '"><b>N</b>네이버로 ' + (signup ? '시작하기' : '로그인') + '</button><button class="j-social j-social-kakao" data-auth="kakao" data-mode="' + (signup ? 'signup' : 'login') + '"><b>●</b>카카오로 ' + (signup ? '시작하기' : '로그인') + '</button><button class="j-social j-social-google" data-auth="google" data-mode="' + (signup ? 'signup' : 'login') + '"><b>G</b>구글로 ' + (signup ? '시작하기' : '로그인') + '</button></div><p class="j-auth-switch">' + (signup ? '이미 가입했나요? <button data-go="login">로그인</button>' : '처음 방문했나요? <button data-go="signup">가입하기</button>') + '</p><p class="j-fine">지금은 화면 체험용 간편가입입니다.<br>실제 계정을 생성하거나 외부 서비스에 연결하지 않아요.</p></section>', {back:'intro',title:signup ? '가입하기' : '로그인'});
   }
   function birthScreen(state, q) {
-    const edit = state.profiles.find((item) => item.id === q.get('id'));
-    const first = !state.profiles.length;
+    const first = state.requiresBirthRegistration || !state.profiles.length;
+    const edit = first ? undefined : state.profiles.find((item) => item.id === q.get('id'));
     return frame(state, '<section class="j-onboarding"><div class="j-steps" aria-label="가입 후 사주 입력"><span class="is-done">1 <small>가입</small></span><i></i><span class="is-current">2 <small>사주 입력</small></span></div><p class="j-eyebrow">' + (edit ? '저장된 사주 수정' : first ? '우리 조금 더 알아가자' : '함께 보고 싶은 사람') + '</p><h1>' + (edit ? '사주 정보를<br>다시 살펴볼까?' : first ? '너를 더 잘 알 수 있게<br>사주를 알려줘.' : '소중한 사람의<br>사주도 함께 보자.') + '</h1><p class="j-subtitle">' + (first ? '입력은 한 번만. 다음에는 바로 운세를 볼 수 있어.' : '등록한 사주는 언제든 선택해서 볼 수 있어.') + '</p><div data-birth-form></div><p class="j-fine">체험 정보는 이 브라우저에 저장됩니다.<br>화면 확인용 예시를 입력해 주세요.</p></section>', {back:first ? '' : 'profiles', title:edit ? '사주 수정' : '사주 입력'});
   }
   function profilesScreen(state) {
@@ -152,7 +152,7 @@ export function mountJourney({ container, store = createJourneyStore(), initialS
     let {screen,q} = route();
     const publicScreens = new Set(['intro','signup','login']);
     if (!state.authenticated && !publicScreens.has(screen)) { screen = 'intro'; q = new URLSearchParams(); }
-    else if (state.authenticated && !state.profiles.length) { screen = 'birth'; q = new URLSearchParams(); }
+    else if (state.authenticated && (state.requiresBirthRegistration || !state.profiles.length)) { screen = 'birth'; q = new URLSearchParams(); }
     else if (state.authenticated && (state.requiresProfileSelection || !selectedProfile(state)) && !['profiles','birth'].includes(screen)) { screen = 'profiles'; q = new URLSearchParams(); }
     else if (!screen || state.authenticated && publicScreens.has(screen)) { screen = initialScreen || 'fortunes'; q = new URLSearchParams(); }
     if (!['intro','signup','login','birth','profiles','chart','fortunes','fortune','checkout','reading','library','wallet','complete','charged','chat'].includes(screen)) screen = state.authenticated ? 'fortunes' : 'intro';
@@ -178,10 +178,12 @@ export function mountJourney({ container, store = createJourneyStore(), initialS
       container.innerHTML = html;
       document.body.classList.add('journey-active');
       if (screen === 'birth') {
-        const profile = state.profiles.find((item) => item.id === q.get('id'));
-        birthForm = createJourneyBirthForm({ document, profile:profile || null, showName:true, submitLabel:profile ? '수정하고 운세 보기' : state.profiles.length ? '사주 등록하기' : '입력 완료 · 내 운세 만나기',
+        const restarting = state.requiresBirthRegistration || !state.profiles.length;
+        const profile = restarting ? undefined : state.profiles.find((item) => item.id === q.get('id'));
+        const previousSelf = state.profiles.find((item) => item.relation === 'self');
+        birthForm = createJourneyBirthForm({ document, profile:profile || null, showName:true, submitLabel:profile ? '수정하고 운세 보기' : restarting ? '입력 완료 · 내 운세 만나기' : '사주 등록하기',
           onSubmit(value) {
-            const saved = store.saveProfile(value);
+            const saved = store.saveProfile(restarting && value.relation === 'self' && previousSelf ? { ...value, id:previousSelf.id } : value);
             if (q.get('from') === 'pair' && state.profiles.some((item) => item.id === q.get('base'))) {
               store.selectProfile(q.get('base'));
               const params=new URLSearchParams({service:q.get('service') || 'ourgrowthluck',partner:saved.id});
@@ -189,7 +191,7 @@ export function mountJourney({ container, store = createJourneyStore(), initialS
               go('fortune?' + params.toString());
             } else { store.selectProfile(saved.id); go('fortunes'); }
           },
-          onCancel:() => { if(state.profiles.length) go('profiles'); else { store.logout(); go('intro'); } } });
+          onCancel:() => { if(restarting) endSession(); else go('profiles'); } });
         container.querySelector('[data-birth-form]').append(birthForm.element);
       }
       const body = container.querySelector('[data-reading-body]');
@@ -226,12 +228,17 @@ export function mountJourney({ container, store = createJourneyStore(), initialS
     if (options.partnerProfileId) params.set('partner',options.partnerProfileId);
     return params.toString();
   }
+  function endSession() {
+    clearTimeout(pendingTimer);
+    drafts.clear(); category='all'; checkoutMethod='easy'; chosenPackage=ARI_PACKAGES[0];
+    store.logout(); go('intro',true);
+  }
   async function click(event) {
     const button = event.target.closest?.('button'); if (!button || !container.contains(button)) return;
     try {
       if (button.dataset.go !== undefined) { go(button.dataset.go); return; }
-      if (button.dataset.auth) { store[button.dataset.mode === 'signup' ? 'signup' : 'login'](button.dataset.auth); const state=store.read(); go(!state.profiles.length ? 'birth' : state.requiresProfileSelection ? 'profiles' : 'fortunes'); return; }
-      if (button.dataset.logout !== undefined) { store.logout(); go('intro'); return; }
+      if (button.dataset.auth) { store[button.dataset.mode === 'signup' ? 'signup' : 'login'](button.dataset.auth); const state=store.read(); go(state.requiresBirthRegistration || !state.profiles.length ? 'birth' : state.requiresProfileSelection ? 'profiles' : 'fortunes'); return; }
+      if (button.dataset.logout !== undefined) { endSession(); return; }
       if (button.dataset.select) { store.selectProfile(button.dataset.select); render(); return; }
       if (button.dataset.continueProfile !== undefined) { const current=selectedProfile(store.read()); if (!current) throw new Error('함께 볼 사주를 선택해 줘.'); store.selectProfile(current.id); go('fortunes'); return; }
       if (button.dataset.chart) { go('chart?id=' + encodeURIComponent(button.dataset.chart)); return; }

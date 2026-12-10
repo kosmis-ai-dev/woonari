@@ -1,4 +1,4 @@
-/** CR-050; CR-052 / T-088: mocked journeys and error-resistant split birth input. */
+/** CR-050; CR-052 / T-088; CR-053 / T-090: mocked journeys, birth input and repeat onboarding. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createJourneyStore, JOURNEY_STORAGE_KEY, SINGLE_READING_PRICE, ARI_PACKAGES,
@@ -29,6 +29,7 @@ function member() {
 test("the first visit is anonymous and signup requires an actual profile before purchase", () => {
   const { store } = fixture();
   assert.equal(store.read().authenticated, false);
+  assert.equal(store.read().requiresBirthRegistration, false);
   assert.equal(store.read().profiles.length, 0);
   assert.equal(store.read().readings.length, 0);
   assert.equal(store.read().balance, 0);
@@ -36,6 +37,7 @@ test("the first visit is anonymous and signup requires an actual profile before 
   store.signup("naver");
   assert.equal(store.read().authenticated, true);
   assert.equal(store.read().selectedProfileId, null);
+  assert.equal(store.read().requiresBirthRegistration, true);
   assert.throws(() => store.purchaseReading("daily"), { code: "profile_required" });
   assert.throws(() => store.currentReading("daily"), { code: "profile_required" });
 });
@@ -48,13 +50,83 @@ test("valid saved sessions reuse the last profile, while a returning login asks 
   assert.equal(restored.read().authenticated, true);
   assert.equal(restored.read().selectedProfileId, family.id);
   assert.equal(restored.read().requiresProfileSelection, false);
+  assert.equal(restored.read().requiresBirthRegistration, false);
   restored.logout();
   restored.login("naver");
   assert.equal(restored.read().requiresProfileSelection, true);
+  assert.equal(restored.read().requiresBirthRegistration, false);
   assert.throws(() => restored.purchaseReading("daily"), { code: "profile_required" });
   restored.selectProfile(profile.id);
   assert.equal(restored.read().requiresProfileSelection, false);
   assert.equal(restored.read().selectedProfileId, profile.id);
+});
+
+test("logout restarts signup onboarding without removing profiles, purchases or AriMoney history", () => {
+  const { store, storage, profile } = member();
+  const purchased = store.purchaseReading("daily");
+  store.topUp(1000);
+  store.sendMessage(purchased.id, "내일부터 어떻게 시작하면 좋을까요?");
+  const saved = store.read();
+  const loggedOut = store.logout();
+  assert.equal(loggedOut.authenticated, false);
+  assert.equal(loggedOut.user, null);
+  assert.equal(loggedOut.sessionExpiresAt, 0);
+  assert.equal(loggedOut.selectedProfileId, null);
+  assert.equal(loggedOut.requiresProfileSelection, false);
+  assert.equal(loggedOut.requiresBirthRegistration, false);
+  const restored = createJourneyStore({ storage, now: () => FIXED_NOW });
+  assert.equal(restored.read().authenticated, false);
+  assert.equal(restored.read().selectedProfileId, null);
+  const signup = restored.signup("naver");
+  assert.equal(signup.requiresBirthRegistration, true);
+  assert.equal(signup.requiresProfileSelection, false);
+  assert.equal(signup.selectedProfileId, null);
+  for (const key of ["profiles", "readings", "balance", "transactions"]) {
+    assert.deepEqual(signup[key], saved[key], `${key} must survive a repeat signup`);
+  }
+  assert.throws(() => restored.purchaseReading("daily"), { code: "profile_required" });
+  restored.selectProfile(profile.id);
+  assert.equal(restored.read().requiresBirthRegistration, true);
+  assert.throws(() => restored.currentReading("daily"), { code: "profile_required" });
+  assert.throws(() => restored.purchaseReading("daily"), { code: "profile_required" });
+  restored.saveProfile({ ...profile, birth: birth() });
+  assert.equal(restored.read().requiresBirthRegistration, false);
+  assert.equal(restored.read().selectedProfileId, profile.id);
+  assert.equal(restored.read().profiles.length, 1);
+  assert.deepEqual(restored.getReading(purchased.id), saved.readings[0]);
+  assert.equal(restored.currentReading("daily").id, purchased.id);
+  assert.deepEqual(restored.read().transactions, saved.transactions);
+  assert.equal(restored.read().balance, 900);
+  restored.logout();
+  const login = restored.login("naver");
+  assert.equal(login.requiresBirthRegistration, false);
+  assert.equal(login.requiresProfileSelection, true);
+  assert.equal(login.selectedProfileId, null);
+  assert.throws(() => restored.purchaseReading("daily"), { code: "profile_required" });
+  restored.selectProfile(profile.id);
+  assert.deepEqual(restored.getReading(purchased.id), saved.readings[0]);
+  assert.equal(restored.read().balance, 900);
+  assert.deepEqual(restored.read().transactions, saved.transactions);
+});
+
+test("older saved journeys default to no birth registration and an expired signup clears the pending flag", () => {
+  const { store, storage, profile } = member();
+  const previous = store.read();
+  delete previous.requiresBirthRegistration;
+  storage.setItem(JOURNEY_STORAGE_KEY, JSON.stringify(previous));
+  const compatible = createJourneyStore({ storage, now: () => FIXED_NOW });
+  assert.equal(compatible.read().requiresBirthRegistration, false);
+  assert.equal(compatible.read().selectedProfileId, profile.id);
+  assert.ok(compatible.purchaseReading("daily").id);
+  compatible.logout();
+  compatible.signup("naver");
+  assert.equal(compatible.read().requiresBirthRegistration, true);
+  const pending = createJourneyStore({ storage, now: () => FIXED_NOW });
+  assert.equal(pending.read().requiresBirthRegistration, true, "the new birth step survives a refresh");
+  const expired = createJourneyStore({ storage, now: () => FIXED_NOW + 48 * 3600000 + 1 });
+  assert.equal(expired.read().authenticated, false);
+  assert.equal(expired.read().requiresBirthRegistration, false);
+  assert.equal(expired.read().readings.length, 1);
 });
 
 test("an expired session hides owned results and rejects spending while preserving saved purchases for login", () => {

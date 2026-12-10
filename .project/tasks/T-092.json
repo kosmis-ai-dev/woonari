@@ -1,0 +1,50 @@
+{
+  "id": "T-092",
+  "title": "모바일 흐름·공개 수정 검증",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F14",
+    "F05"
+  ],
+  "dependsOn": [
+    "T-090",
+    "T-091"
+  ],
+  "changes": [
+    "CR-053"
+  ],
+  "description": "관련 회귀·빌드와 실제 로그아웃/재가입 전체흐름·색상을 확인하고 기존 정적사이트에 반영한다.",
+  "acceptance": [
+    "관련Node/양모드빌드·실제320/390px 흐름 확인",
+    "공식정적배포·전체SHA/MIME/HTTPS/S3보호·공개확인",
+    "현재명세/보드오류0·전용main 게시"
+  ],
+  "tests": [
+    "tools/test_journey.mjs",
+    "기존프론트회귀·Vite build·실제 모바일 흐름",
+    "./woonari front deploy"
+  ],
+  "createdAt": "2026-12-10",
+  "updatedAt": "2026-12-10",
+  "history": [
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-053",
+      "text": "검증·공개 반영 예정"
+    },
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-053",
+      "text": "검증·공개 배포 착수"
+    },
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-053",
+      "text": "CR-053 완료 — Node148개·journey19개/모의·API양모드두HTML빌드 통과. 실제320/390px 로그아웃/뒤로가기·새로고침 인트로·재가입빈필수입력/직접주소차단·기존self중복0·저장운세/900아리보존·일반로그인사주선택을 확인했다. 공식정적재배포 후 CDN/양도메인10파일SHA256/MIME·HTTPS/S3직접403과 공개390px색상·독립년월일·취소로그아웃을 확인했다. 검증UTC 2026-12-10T11:04:01Z. 실제API/PG/AI/DB·인증설정 변경0."
+    }
+  ]
+}
