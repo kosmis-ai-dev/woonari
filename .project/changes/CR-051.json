@@ -1,0 +1,40 @@
+{
+  "id": "CR-051",
+  "title": "개편 모의 프론트 운영 정적 배포",
+  "request": "배포",
+  "summary": "사용자 지시에 따라 검증한 CR-050 프론트를 기존 woonari.com/www 전용 S3·CloudFront에 배포한다. 모의 가입·사주·단품구매·아리머니 상담 모드를 유지하며 실제 API/DB/OAuth/PG/AI 설정은 바꾸지 않는다.",
+  "status": "done",
+  "impact": {
+    "features": [
+      "F14",
+      "F13",
+      "F16",
+      "F17",
+      "F05"
+    ],
+    "verifyFeatures": [],
+    "tasksAdded": [
+      "T-086"
+    ],
+    "tasksReworked": [],
+    "tasksUpdated": [],
+    "tasksVerify": [],
+    "planChanged": true
+  },
+  "createdAt": "2026-12-10",
+  "updatedAt": "2026-12-10",
+  "history": [
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-051",
+      "text": "사용자 배포 지시 접수. CR-050의 로컬 구현 범위를 기존 운영 프론트 정적 배포로 확장한다."
+    },
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-051",
+      "text": "완료 — 전용 실제 계정·기존 버킷/CloudFront/발급 인증서 일치와 이전 상태 비공개 백업 확인. 공식 ./woonari front deploy가 clean env 모의빌드 정적10파일을 업로드했고 기존 배포/객체버전을 보존했다. CDN/woonari.com/www의 전체SHA256/MIME·HTTP→HTTPS·S3직접403 통과, 공개 인트로→가입선택/마스코트 로딩·미리보기패널0 확인. 검증UTC 2026-12-10T10:25:44Z. API/DB/OAuth/PG/AI 변경/실제과금0."
+    }
+  ]
+}

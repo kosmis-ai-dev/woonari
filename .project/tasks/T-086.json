@@ -1,0 +1,47 @@
+{
+  "id": "T-086",
+  "title": "CR-050 모의 프론트 S3·CloudFront 실제 배포",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F14",
+    "F13",
+    "F16",
+    "F17",
+    "F05"
+  ],
+  "dependsOn": [
+    "T-085"
+  ],
+  "changes": [
+    "CR-051"
+  ],
+  "description": "공식 ./woonari front deploy로 기존 전용 리소스에 최신 모의 프론트를 배포하고 전체 정적 자산·도메인·실제 브라우저를 검증한다.",
+  "acceptance": [
+    "전용 실제 계정·기존 배포/버킷/인증서 일치 확인과 이전 배포 기록 보존",
+    "clean env 기본 모의빌드·해시자산 선업로드·기존 파일/버전 보존",
+    "CDN·woonari.com·www 전체 manifest SHA/MIME,HTTP→HTTPS,S3직접403 확인",
+    "공개 인트로/가입/사주 화면 확인·실제 PG/AI/API/DB 변경0·현재명세/보드/main 갱신"
+  ],
+  "tests": [
+    "./woonari front deploy",
+    "공개 전체 자산 SHA256/MIME·HTTPS/S3보호·브라우저 확인",
+    "node .project/_tools/project-dashboard.mjs check"
+  ],
+  "createdAt": "2026-12-10",
+  "updatedAt": "2026-12-10",
+  "history": [
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-051",
+      "text": "착수 — 기존 프론트 리소스와 빌드/공개 검증 확인"
+    },
+    {
+      "date": "2026-12-10",
+      "by": "ai",
+      "change": "CR-051",
+      "text": "실제 배포 완료 — 전용 실제 계정·기존 버킷/CloudFront/발급 인증서 일치와 이전 상태 비공개 백업 확인. 공식 ./woonari front deploy가 clean env 모의빌드 정적10파일을 업로드했고 기존 배포/객체버전을 보존했다. CDN/woonari.com/www의 전체SHA256/MIME·HTTP→HTTPS·S3직접403 통과, 공개 인트로→가입선택/마스코트 로딩·미리보기패널0 확인. 검증UTC 2026-12-10T10:25:44Z. API/DB/OAuth/PG/AI 변경/실제과금0."
+    }
+  ]
+}
