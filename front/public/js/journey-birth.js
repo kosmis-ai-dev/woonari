@@ -110,7 +110,7 @@ export function createJourneyBirthForm({ document = globalThis.document, profile
   if (showName) {
     const field = inputField("name", "누구의 사주인가요?", { placeholder: "나, 가족, 친구의 이름이나 별명", maxLength: 20 });
     nameInput = field.input; nameInput.value = profile?.name || "나";
-    group.append(field.box, radios("relation", "나와의 관계", [["self", "나"], ["family", "가족"], ["friend", "친구·지인"]], profile?.relation || "self"));
+    group.append(radios("relation", "나와의 관계", [["self", "나"], ["family", "가족"], ["friend", "친구·지인"]], profile?.relation || "self"), field.box);
   }
   const date = make("fieldset", "jb-date-group");
   date.append(make("legend", "jb-label", "생년월일"));
