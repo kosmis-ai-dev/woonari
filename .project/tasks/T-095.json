@@ -1,0 +1,44 @@
+{
+  "id": "T-095",
+  "title": "입력 placeholder 연한 색상·공개 반영",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F13",
+    "F16",
+    "F17",
+    "F14",
+    "F05"
+  ],
+  "dependsOn": [],
+  "changes": [
+    "CR-056"
+  ],
+  "description": "사주 입력과 상담 textarea의 placeholder를 --j-placeholder:#b09ba5로 바꾼다. 입력값·라벨·본문은 유지하며 실제 모바일 비교·빌드·정적배포 후 명세/전용main을 갱신한다.",
+  "acceptance": [
+    "이름/생년월일/시각·상담 placeholder를 연한 로즈그레이로 일관 적용",
+    "실제 입력 글씨/라벨/본문색과 폰트/배치·기존 동작 유지",
+    "빌드·모바일 비교/공개확인·공식 배포·보드 오류0·전용main 게시"
+  ],
+  "tests": [
+    "npm --prefix front run build",
+    "실제 모바일 placeholder/입력값 computed color 비교",
+    "공식 정적배포·공개화면 확인"
+  ],
+  "createdAt": "2026-12-14",
+  "updatedAt": "2026-12-14",
+  "history": [
+    {
+      "date": "2026-12-14",
+      "by": "ai",
+      "change": "CR-056",
+      "text": "착수"
+    },
+    {
+      "date": "2026-12-14",
+      "by": "ai",
+      "change": "CR-056",
+      "text": "T-095 완료 — 사주/상담 placeholder 전용 --j-placeholder:#b09ba5, opacity1 적용. Vite 빌드 통과. 실제390px 사주 필드 placeholder rgb176/155/165·입력값 rgb78/40/57 비교와 화면/취소복귀 확인. 공개 사주에서도 같은 색상 분리 확인. 공식정적배포 CDN/양도메인10파일SHA256/MIME·HTTPS/S3직접403 검증UTC 2026-12-14T13:43:53Z. 라벨/본문/입력 동작·실제API/PG/AI/DB 변경0."
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "id": "CR-056",
+  "title": "입력 placeholder 색상 완화",
+  "request": "입력칸에 placeholder 값의 폰트색깔이 넘 색깔이 진하다",
+  "summary": "사주 입력과 상담 입력의 placeholder를 연한 로즈그레이로 분리해 실제 입력값과 구분한다. 실제 입력 글씨·라벨/본문·기존 디자인과 동작은 유지하고 공개 정적사이트에 반영한다.",
+  "status": "done",
+  "impact": {
+    "features": [
+      "F13",
+      "F16",
+      "F17",
+      "F14",
+      "F05"
+    ],
+    "verifyFeatures": [],
+    "tasksAdded": [
+      "T-095"
+    ],
+    "tasksReworked": [],
+    "tasksUpdated": [],
+    "tasksVerify": [],
+    "planChanged": true
+  },
+  "createdAt": "2026-12-14",
+  "updatedAt": "2026-12-14",
+  "history": [
+    {
+      "date": "2026-12-14",
+      "by": "ai",
+      "change": "CR-056",
+      "text": "요청 접수·영향 분석 및 착수: placeholder 전용 색상으로 두 CSS 규칙 조정"
+    },
+    {
+      "date": "2026-12-14",
+      "by": "ai",
+      "change": "CR-056",
+      "text": "T-095 완료 — 사주/상담 placeholder 전용 --j-placeholder:#b09ba5, opacity1 적용. Vite 빌드 통과. 실제390px 사주 필드 placeholder rgb176/155/165·입력값 rgb78/40/57 비교와 화면/취소복귀 확인. 공개 사주에서도 같은 색상 분리 확인. 공식정적배포 CDN/양도메인10파일SHA256/MIME·HTTPS/S3직접403 검증UTC 2026-12-14T13:43:53Z. 라벨/본문/입력 동작·실제API/PG/AI/DB 변경0."
+    }
+  ]
+}
