@@ -14,6 +14,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.restored_fortune import BACKUP_FINDING
+from app.service_offerings import PAST_LIFE_TITLE
 from app.source_archive import is_source_archive_configured
 from app.source_catalog import service_archive_status
 
@@ -145,7 +146,7 @@ def _catalog_data() -> dict:
     data = json.loads(source.read_text(encoding="utf-8"))
     _remove_dll_services(data)
     for item in data["items"]:
-        item["name"] = item["original_name"]
+        item["name"] = PAST_LIFE_TITLE if item["id"] == "preluck" else item["original_name"]
         if item.get("api_kind") == "yearly":
             item.setdefault("review_notes", []).append(BACKUP_FINDING)
             item["review_notes"].append("CR018: 현재 연간 본문은 기존 사주/연도 근거를 AI가 해석하며 운세 DB·별점·점수·부적은 사용하지 않습니다. 과거 연간 DB 재현 진단은 /v1/restored-data에 보존합니다.")

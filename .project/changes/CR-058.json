@@ -1,0 +1,40 @@
+{
+  "id": "CR-058",
+  "title": "재미로 보는 내전생으로 명칭 변경",
+  "request": "그러면 도통이란 문구 모두 삭제하고 재미로 보는 내전생 이렇게 바꿔줘",
+  "summary": "사용자에게 표시되는 전생 서비스 이름을 재미로 보는 내전생으로 변경한다. 저장 목록과 상담·거래의 예전 서비스 제목도 교체하고 API 표시명과 문서를 맞춘다. 기존 결과 및 원본 출처를 보존한다.",
+  "status": "done",
+  "impact": {
+    "features": [
+      "F04",
+      "F09",
+      "F13",
+      "F16",
+      "F17"
+    ],
+    "verifyFeatures": [],
+    "tasksAdded": [
+      "T-097"
+    ],
+    "tasksReworked": [],
+    "tasksUpdated": [],
+    "tasksVerify": [],
+    "planChanged": false
+  },
+  "createdAt": "2026-12-17",
+  "updatedAt": "2026-12-17",
+  "history": [
+    {
+      "date": "2026-12-17",
+      "by": "ai",
+      "change": "CR-058",
+      "text": "로컬 구현 착수"
+    },
+    {
+      "date": "2026-12-17",
+      "by": "ai",
+      "change": "CR-058",
+      "text": "T-097 완료. 화면·저장 결과 제목·상담 및 연결 거래·API·Swagger의 표시명을 재미로 보는 내전생으로 바꿨다. 기존 본문과 원본 판정 자료를 보존했다. Node 회귀 153개, Python 카탈로그·직접 계산·OpenAPI 86개, 변경 파일 Ruff와 Vite 두 모드 빌드를 확인했다."
+    }
+  ]
+}

@@ -83,13 +83,68 @@ export function mockSaju(input) {
   };
 }
 
+const DAY_MS = 86400000;
+const RHYTHM_CYCLES = { physical: 23, emotional: 28, intellectual: 33 };
+
+function daysSinceBirth(solarBirth, target) {
+  // Use the mock chart's sample solar date, including for lunar inputs.
+  return (Date.parse(`${target}T00:00:00Z`) - Date.parse(`${solarBirth.slice(0, 10)}T00:00:00Z`)) / DAY_MS;
+}
+
+function mockRhythms(elapsed) {
+  return Object.fromEntries(Object.entries(RHYTHM_CYCLES).map(([key, cycle]) => {
+    const phase = ((elapsed % cycle) + cycle) % cycle;
+    const value = Math.round(Math.sin(phase / cycle * 2 * Math.PI) * 100);
+    return [key, { value, stage: phase === 0 || phase === Math.ceil(cycle / 2) ? "turn" : phase < cycle / 2 ? "high" : "low" }];
+  }));
+}
+
+export function mockBiorhythmTimeline(solarBirth, target) {
+  const elapsed = daysSinceBirth(solarBirth, target);
+  return Array.from({ length: 15 }, (_, index) => mockRhythms(elapsed + index - 7));
+}
+
+const DAILY_ADVICE = [
+  { topic: "일과 배움", rhythm: "intellectual", high: "미뤄둔 일 하나를 골라 집중해 보세요. 여유가 생기면 다음 단계까지 이어가도 좋아요.",
+    turn: "시작하기 전에 할 일을 짧게 적어보고 첫 순서를 정해 보세요.", low: "미뤄둔 일을 작은 단계로 나눠 보세요. 오늘은 첫 단계만 마쳐도 충분해요." },
+  { topic: "돈과 소비", rhythm: "intellectual", high: "이번 주 지출을 살펴보고, 줄여도 괜찮은 항목 하나를 골라보세요.",
+    turn: "장바구니에 담아둔 물건이 언제 필요한지 먼저 적어보세요.", low: "지출을 한꺼번에 정리하려 애쓰지 말고, 오늘 쓴 금액 한 가지만 기록해 보세요." },
+  { topic: "사람과 마음", rhythm: "emotional", high: "떠오르는 사람에게 먼저 안부를 건네고, 하고 싶었던 이야기를 천천히 나눠보세요.",
+    turn: "대답을 서두르지 않고 상대의 말을 끝까지 듣는 것부터 시작해 보세요.", low: "긴 대화가 부담스럽다면 짧은 안부 한마디로 마음을 전해보세요." },
+  { topic: "생활과 움직임", rhythm: "physical", high: "미루던 가벼운 정리나 산책을 일정에 하나 넣어보세요.",
+    turn: "하루 일정을 살펴보고 일과 일 사이에 여유를 남겨보세요.", low: "서둘러 다 끝내기보다 오늘 할 수 있는 작은 움직임 한 가지를 골라보세요." },
+];
+
+const SAMPLE_SYMBOLS_BY_MONTH = {
+  flowerluck: [
+    ["동백", "꾸준한 마음"], ["제비꽃", "소박한 다정함"], ["수선화", "새로운 시작"],
+    ["데이지", "작은 기쁨"], ["은방울꽃", "조용한 배려"], ["장미", "솔직한 표현"],
+    ["수국", "서로 다른 마음"], ["해바라기", "한결같은 관심"], ["과꽃", "다정한 안부"],
+    ["코스모스", "여유로운 태도"], ["국화", "차분한 인내"], ["포인세티아", "나누는 온기"],
+  ],
+  jewelryluck: [
+    ["가넷", "꾸준함"], ["자수정", "마음의 균형"], ["아쿠아마린", "새로운 시선"],
+    ["다이아몬드", "분명한 기준"], ["에메랄드", "차분한 성찰"], ["진주", "부드러운 태도"],
+    ["루비", "용기"], ["페리도트", "가벼운 시작"], ["사파이어", "깊은 신뢰"],
+    ["오팔", "열린 마음"], ["토파즈", "따뜻한 관심"], ["터키석", "편안한 대화"],
+  ],
+};
+const SAMPLE_LIVES = [
+  ["이야기를 모으는 기록가", "작은 마을을 오가며 사람들의 이야기를 기록하는 모습"],
+  ["길을 안내하는 여행자", "낯선 길에서 길을 잃은 사람에게 방향을 알려주는 모습"],
+  ["손으로 물건을 만드는 장인", "손에 익은 도구로 오래 쓸 물건을 만드는 모습"],
+  ["작은 정원을 가꾸는 정원사", "계절마다 다른 꽃을 돌보고 씨앗을 이웃에게 나누는 모습"],
+];
+
+function mockDailyAdvice(chart, target, rhythms) {
+  const day = Date.parse(`${target}T00:00:00Z`) / DAY_MS;
+  const index = (day + chart.day_master.charCodeAt(0)) % DAILY_ADVICE.length;
+  const theme = DAILY_ADVICE[(index + DAILY_ADVICE.length) % DAILY_ADVICE.length];
+  const advice = theme[rhythms[theme.rhythm].stage];
+  return { summary: `오늘은 ${theme.topic}에 눈을 돌려봐요. ${advice}`, sections: [[theme.topic, advice]] };
+}
+
 const READING_TOPICS = {
-  daily: { summary: "작은 일을 차분히 마무리하며 여유를 찾는 하루예요.", sections: [
-    ["오늘의 흐름", "아침에는 오늘 꼭 끝내고 싶은 일 한 가지를 골라보세요. 일정을 촘촘하게 채우기보다 잠깐 쉴 시간을 남겨두면 마음이 가벼워질 수 있어요."],
-    ["일과 배움", "익숙한 일부터 정리하며 흐름을 만들어 보세요. 새로 시작할 일이 있다면 필요한 자료를 먼저 모으고, 오늘 할 수 있는 작은 단계로 나누어도 좋아요."],
-    ["돈과 소비", "장바구니에 담아둔 물건을 다시 살펴보세요. 바로 결제하기보다 필요한 이유와 이번 주 지출을 적어보는 시간이 도움이 될 거예요."],
-    ["사람과 마음", "대답을 서두르지 않고 상대의 이야기를 끝까지 들어보세요. 짧은 안부 한마디가 편안한 대화의 시작이 될 수 있어요."],
-  ] },
   yearly: { summary: "올해는 내 생활에 맞는 속도를 찾고, 오래 이어갈 습관을 만드는 모습을 살펴봐요.", sections: [
     ["한 해의 큰 흐름", "상반기에는 지금 하고 있는 일을 정리하고, 하반기에는 잘 맞았던 방식을 조금씩 넓혀보는 계획을 세워보세요. 변화의 크기보다 꾸준히 이어갈 수 있는지가 더 중요해요."],
     ["일과 목표", "막연히 더 잘하려고 애쓰기보다 맡을 일의 범위를 분명히 정해보세요. 한 달에 한 번 진행 상황을 돌아보면 나에게 맞는 목표를 찾기 쉬워져요."],
@@ -144,18 +199,15 @@ const READING_TOPICS = {
     ["함께 일할 때", "맡은 일과 마감 시간을 말로 확인하고 짧게 기록해 보세요. 서로 다르게 이해한 부분을 일찍 발견하면 불필요한 오해를 줄이는 데 도움이 돼요."],
     ["나의 경계 지키기", "어려운 부탁에는 가능한 범위와 대안을 구체적으로 말해보세요. 모든 요청을 받아들이지 않아도 서로를 존중하는 관계를 이어갈 수 있어요."],
   ] },
-  flowerluck: { summary: "초록 잎 사이로 피어나는 작은 꽃처럼 일상에서 나만의 장점을 발견해봐요.", sections: [
-    ["나를 닮은 꽃 이야기", "화면 예시의 꽃은 은방울꽃이에요. 작고 단정한 모습에서 조용히 마음을 전하는 장면을 떠올려 볼 수 있어요. 실제 생일에 따른 꽃을 계산한 결과는 아니에요."],
+  flowerluck: { sections: [
     ["일상에서 피어나는 모습", "크게 드러내지 않았던 배려나 꾸준히 해온 일을 한 가지 찾아보세요. 작아 보이는 행동도 주변 사람에게는 따뜻하게 기억될 수 있어요."],
     ["오늘의 작은 선물", "책상 위에 초록 식물을 두거나 산책길의 꽃을 잠깐 바라보세요. 잠시 시선을 돌리는 시간이 분주한 하루에 여백을 만들어줄 수 있어요."],
   ] },
-  jewelryluck: { summary: "맑은 초록빛 보석을 상징으로 나에게 소중한 것을 돌아봐요.", sections: [
-    ["빛에 담긴 이야기", "화면 예시의 보석은 에메랄드예요. 맑고 깊은 초록빛에서 차분히 자신을 돌아보는 시간을 떠올려 볼 수 있어요. 실제 생일별 보석 판정과는 다른 모의 자료예요."],
+  jewelryluck: { sections: [
     ["내가 지키고 싶은 가치", "최근 마음이 편안했던 선택을 떠올려 보세요. 다른 사람의 기준보다 나에게 중요한 것이 무엇인지 적어두면 다음 선택을 할 때 도움이 될 수 있어요."],
     ["빛나는 일상 만들기", "좋아하는 색의 소품을 가까이 두거나 오래 아끼던 물건을 정리해 보세요. 새로운 것을 더하기보다 이미 가진 것의 의미를 다시 발견하는 방법도 있어요."],
   ] },
-  preluck: { summary: "오래된 길 위에서 이야기를 모으는 사람을 상상하며 나를 돌아보는 예시예요.", sections: [
-    ["상상 속의 한 장면", "작은 마을을 오가며 사람들의 이야기를 기록하는 모습을 떠올려 보세요. 이 내용은 화면을 확인하기 위한 창작 예시이며 실제 과거의 삶을 알아낸 결과가 아니에요."],
+  preluck: { sections: [
     ["이야기에서 찾는 나", "누군가의 말을 들으며 기억에 오래 남았던 순간이 있나요. 어떤 장면에 마음이 머무는지 생각해 보면 지금 내가 소중히 여기는 것을 발견할 수 있어요."],
     ["오늘로 이어지는 선택", "기억하고 싶은 하루의 장면을 한 줄로 적어보세요. 거창한 결론을 내리지 않아도 내가 보낸 시간을 천천히 알아가는 즐거움이 생길 수 있어요."],
   ] },
@@ -171,18 +223,34 @@ export function mockFortune(service, payload) {
   const birth = readMemberBirth(payload?.birth);
   const paired = serviceOptions(selected).requiresPartner;
   const partner = paired ? readMemberBirth(payload?.partner) : null;
-  const topic = READING_TOPICS[selected.id];
+  const target = typeof payload.target_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.target_date)
+    && Number.isFinite(Date.parse(payload.target_date)) ? payload.target_date : "2026-12-10";
+  const chart = mockSaju(birth);
+  const rhythms = ["daily", "biorhythm"].includes(selected.id)
+    ? mockRhythms(daysSinceBirth(chart.solar_birth, target)) : null;
+  const baseTopic = READING_TOPICS[selected.id];
+  const symbol = SAMPLE_SYMBOLS_BY_MONTH[selected.id]?.[birth.month - 1];
+  let topic = baseTopic;
+  if (selected.id === "daily") topic = mockDailyAdvice(chart, target, rhythms);
+  else if (symbol) {
+    const [name, meaning] = symbol;
+    const summary = `${name}에 담긴 ‘${meaning}’을 떠올려 봐요.`;
+    topic = { summary, sections: [["나를 돌아보는 상징", `${name}의 상징에서 오늘 소중히 여기고 싶은 마음을 떠올려 보세요.`], ...baseTopic.sections] };
+  } else if (selected.id === "preluck") {
+    const [name, scene] = SAMPLE_LIVES[(birth.year + birth.month * 31 + birth.day) % SAMPLE_LIVES.length];
+    topic = { summary: `이번 이야기는 ‘${name}’의 하루예요.`, sections: [["상상 속의 한 장면", `${scene}을 떠올려 보세요.`], ...baseTopic.sections] };
+  }
   const sections = topic.sections.map(([topic, text], index) => ({ id: `${selected.id}_${index + 1}`, topic, text }));
   const summary = topic.summary;
   const practical_advice = ["오늘 해보고 싶은 일을 한 가지 골라 짧게 적어보세요.", "내 상황에 맞지 않는 이야기는 가볍게 넘겨도 괜찮아요."];
   const encouragement = { message: "모든 일을 한 번에 잘 해내지 않아도 괜찮아요. 지금까지 해온 작은 노력도 충분히 소중해요.",
     alternative: "마음이 바쁘다면 오늘 해야 할 일에서 한 가지만 남기고 잠깐 쉬어가 보세요." };
-  const target = typeof payload.target_date === "string" ? payload.target_date : "2026-12-10";
   const annual = serviceOptions(selected).annual;
   const calculations = [];
-  if (selected.id === "flowerluck") calculations.push({ topic: "탄생화 예시", values: { flower_name: "은방울꽃", fw_word: "다시 찾은 행복" } });
-  if (selected.id === "jewelryluck") calculations.push({ topic: "탄생석 예시", values: { stone_name: "에메랄드", meaning: "차분한 마음과 소중한 일상" } });
-  if (selected.id === "biorhythm") calculations.push({ topic: "리듬 수치 예시", values: { physical: 68, emotional: 42, intellectual: 81 } });
+  if (selected.id === "flowerluck") calculations.push({ topic: "탄생화 예시", values: { flower_name: symbol[0], fw_word: symbol[1] } });
+  if (selected.id === "jewelryluck") calculations.push({ topic: "탄생석 예시", values: { stone_name: symbol[0], meaning: symbol[1] } });
+  if (selected.id === "biorhythm") calculations.push({ topic: "리듬 수치 예시", values: Object.fromEntries(
+    Object.entries(rhythms).map(([key, rhythm]) => [key, rhythm.value])) });
   if (selected.id === "ddiluck") calculations.push({ topic: "띠별 관계 예시", values: { ordered_zodiac_relations: [
     { zodiac: "쥐띠", relation: "서로의 생각을 차분히 나눠봐요" }, { zodiac: "소띠", relation: "약속을 구체적으로 정해봐요" },
     { zodiac: "호랑이띠", relation: "각자의 속도를 존중해요" }, { zodiac: "토끼띠", relation: "편안한 일상을 함께해요" },
@@ -196,7 +264,7 @@ export function mockFortune(service, payload) {
     content: ["화면 확인용 모의 운세입니다.", summary, ...sections.map(({ topic, text }) => `${topic}\n${text}`),
       ...practical_advice, encouragement.message, encouragement.alternative].join("\n\n"),
     interpretation: { summary, sections, practical_advice, encouragement },
-    result: { saju: mockSaju(birth), ...(partner ? { partner_saju: mockSaju(partner) } : {}),
+    result: { saju: chart, ...(partner ? { partner_saju: mockSaju(partner) } : {}),
       period_start: annual ? `${target.slice(0, 4)}-01-01` : target,
       period_end: annual ? `${target.slice(0, 4)}-12-31` : target,
       scores: [], calculations },

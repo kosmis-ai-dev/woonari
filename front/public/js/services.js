@@ -100,7 +100,7 @@ export const SERVICE_GROUPS = [
       {
         id: "preluck",
         path: "/v1/un/preluck",
-        name: "도통 전생록",
+        name: "재미로 보는 내전생",
         blurb: "이어져 온 이야기의 실마리",
       },
       {
@@ -114,6 +114,7 @@ export const SERVICE_GROUPS = [
 ];
 
 export const SERVICES = SERVICE_GROUPS.flatMap((group) => group.items);
+export const SELF_SERVICES = SERVICE_GROUPS.find((group) => group.id === "self").items;
 
 export function findService(identifier) {
   return SERVICES.find((service) => service.id === identifier);

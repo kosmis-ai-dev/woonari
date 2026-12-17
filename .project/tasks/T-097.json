@@ -1,0 +1,45 @@
+{
+  "id": "T-097",
+  "title": "전생 서비스 사용자 표시 이름 변경",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F04",
+    "F09",
+    "F13",
+    "F16",
+    "F17"
+  ],
+  "dependsOn": [],
+  "changes": [
+    "CR-058"
+  ],
+  "description": "목록과 상세·보관함·상담 및 API·Swagger·안내 문서에 재미로 보는 내전생을 표시한다. 기존 서비스 ID·원본 판정·구매 본문·잔액을 보존하고 로컬에서 검증한다.",
+  "acceptance": [
+    "목록·상세·보관함·상담 및 API 결과·Swagger에 새 제목 표시",
+    "기존 구매 본문·상담/거래 데이터 보존 및 기존 제목 갱신",
+    "로컬 프론트/API 검증과 프로젝트 보드 오류0"
+  ],
+  "tests": [
+    "tools/test_journey.mjs",
+    "python_api/tests/test_service_offerings.py",
+    "python_api/tests/test_ported_direct.py",
+    "Vite 모의/API 모드 빌드·로컬 화면"
+  ],
+  "createdAt": "2026-12-17",
+  "updatedAt": "2026-12-17",
+  "history": [
+    {
+      "date": "2026-12-17",
+      "by": "ai",
+      "change": "CR-058",
+      "text": "착수"
+    },
+    {
+      "date": "2026-12-17",
+      "by": "ai",
+      "change": "CR-058",
+      "text": "T-097 완료. 화면·저장 결과 제목·상담 및 연결 거래·API·Swagger의 표시명을 재미로 보는 내전생으로 바꿨다. 기존 본문과 원본 판정 자료를 보존했다. Node 회귀 153개, Python 카탈로그·직접 계산·OpenAPI 86개, 변경 파일 Ruff와 Vite 두 모드 빌드를 확인했다."
+    }
+  ]
+}

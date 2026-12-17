@@ -8,6 +8,7 @@ SERVICE_TAG = "서비스 운세 · AI 본문 제공"
 OTHER_TAG = "기타 콘텐츠 · AI 해석"
 CALCULATION_TAG = "계산 도구 · 본문 없음"
 DIAGNOSTIC_TAG = "지원 대기 · 본문 없음"
+PAST_LIFE_TITLE = "재미로 보는 내전생"
 
 # Descriptions describe actual inputs and interpretation scope, not extra rules.
 SERVICE_OFFERINGS = {
@@ -27,7 +28,7 @@ SERVICE_OFFERINGS = {
     "/v1/un/ourgrowthluck": ("서로를 성장시키는 비결", "본인 birth와 상대방 partner의 생년월일시가 모두 필요합니다."),
     "/v1/un/flowerluck": ("탄생화운세", "생일에 해당하는 꽃과 상징을 해석합니다."),
     "/v1/un/jewelryluck": ("탄생석운세", "양력 입력만 지원합니다. 음력 날짜로는 AI 본문을 생성할 수 없습니다."),
-    "/v1/un/preluck": ("도통 전생록", "전통적인 상징 풀이입니다. 실제 전생 사실을 확인하는 기능은 아닙니다.")
+    "/v1/un/preluck": (PAST_LIFE_TITLE, "전통적인 상징 풀이를 바탕으로 재미로 읽는 전생 이야기입니다.")
 }
 
 

@@ -2,9 +2,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createJourneyStore, JOURNEY_STORAGE_KEY, SINGLE_READING_PRICE, ARI_PACKAGES,
-  TOKENS_PER_ARI, estimateChatCost } from "../front/public/js/journey-store.js";
+  TOKENS_PER_ARI, CHART_READING_SERVICE, estimateChatCost } from "../front/public/js/journey-store.js";
 import { createJourneyBirthForm, formatBirthDigits, readJourneyBirth } from "../front/public/js/journey-birth.js";
-import { SERVICES, serviceOptions } from "../front/public/js/services.js";
+import { findService, SERVICES, serviceOptions, SELF_SERVICES } from "../front/public/js/services.js";
+import { mockBiorhythmTimeline } from "../front/public/js/mock-client.js";
 
 const FIXED_NOW = Date.parse("2026-12-10T03:00:00.000Z");
 const birth = (changes = {}) => ({ year: 1990, month: 5, day: 17, hour: 9, minute: 30,
@@ -144,7 +145,7 @@ test("an expired session hides owned results and rejects spending while preservi
   assert.deepEqual(expired.getReading(purchased.id), purchased);
 });
 
-test("each service has a complete owned result but the free state exposes no saved body", (t) => {
+test("daily and paid readings save complete results without creating a charge for today's fortune", (t) => {
   const previousFetch = globalThis.fetch;
   let requests = 0;
   globalThis.fetch = () => { requests += 1; throw new Error("Mock journeys must never request an API"); };
@@ -154,12 +155,12 @@ test("each service has a complete owned result but the free state exposes no sav
   store.selectProfile(profile.id);
   assert.equal(SINGLE_READING_PRICE, 1100);
   assert.equal(SERVICES.length, 15);
-  for (const service of SERVICES) {
+  for (const service of SERVICES.filter((item) => !SELF_SERVICES.includes(item))) {
     const options = { targetDate: "2026-12-10", targetYear: 2027,
       ...(serviceOptions(service).requiresPartner ? { partnerProfileId: partner.id } : {}) };
     assert.equal(store.currentReading(service.id, options), null);
     const reading = store.purchaseReading(service.id, options);
-    assert.equal(reading.price, 1100);
+    assert.equal(reading.price, service.id === "daily" ? 0 : 1100);
     assert.equal(reading.serviceId, service.id);
     assert.equal(reading.profileId, profile.id);
     assert.ok(reading.result.content.trim());
@@ -169,7 +170,8 @@ test("each service has a complete owned result but the free state exposes no sav
     assert.equal(store.getReading(reading.id).id, reading.id);
     if (serviceOptions(service).requiresPartner) assert.equal(reading.partnerSnapshot.id, partner.id);
   }
-  assert.equal(store.listReadings().length, 15);
+  assert.equal(store.listReadings().length, 11);
+  assert.equal(store.read().transactions.length, 10);
   assert.equal(store.read().balance, 0, "single reading purchases are separate from AriMoney");
   assert.equal(requests, 0);
 });
@@ -190,6 +192,111 @@ test("a purchased result is saved once and remains an immutable birth snapshot a
   assert.notEqual(revised.id, first.id);
   assert.equal(restored.listReadings(profile.id).length, 2);
   assert.equal(restored.getReading(first.id).result.content, first.result.content);
+});
+
+test("older past-life purchases show the new name while keeping their results and account history", () => {
+  const { store, storage } = member();
+  const reading = store.purchaseReading("lifetime");
+  const title = "재미로 보는 내전생";
+  const legacy = "도통 전생록";
+  assert.equal(findService("preluck").name, title);
+  store.topUp(1000);
+  store.sendMessage(reading.id, legacy);
+  const raw = JSON.parse(storage.getItem(JOURNEY_STORAGE_KEY));
+  const saved = raw.readings[0];
+  saved.serviceId = "preluck";
+  saved.serviceName = legacy;
+  saved.messages[1].text = saved.messages[1].text.replace(reading.serviceName, legacy);
+  for (const item of raw.transactions) item.label = item.label.replace(reading.serviceName, legacy);
+  storage.setItem(JOURNEY_STORAGE_KEY, JSON.stringify(raw));
+
+  const restored = createJourneyStore({ storage, now: () => FIXED_NOW });
+  const result = restored.getReading(reading.id);
+  assert.equal(result.serviceName, title);
+  assert.deepEqual(result.result, reading.result);
+  assert.equal(result.messages[0].text, legacy);
+  assert.ok(result.messages[1].text.includes(title));
+  assert.equal(restored.read().balance, raw.balance);
+  assert.deepEqual(restored.read().transactions, raw.transactions.map((item) => ({
+    ...item, label: item.label.replace(legacy, title),
+  })));
+  assert.equal(restored.purchaseReading("preluck").id, reading.id);
+  assert.equal(restored.read().transactions.length, raw.transactions.length);
+});
+
+test("all four self readings follow the selected profile without a purchase or a transaction", () => {
+  const { store } = member();
+  const before = store.read();
+  const first = store.selfReadings();
+  assert.deepEqual(first.map(({ service }) => service.id), ["flowerluck", "jewelryluck", "preluck", "biorhythm"]);
+  assert.ok(first.every(({ result }) => result.interpretation.summary && result.result.saju.solar_birth.startsWith("1990-05-17")));
+  assert.deepEqual(store.read(), before);
+  const family = store.saveProfile({ name: "친구", relation: "friend", birth: birth({ month: 8, day: 18 }) });
+  const second = store.selfReadings();
+  assert.equal(store.read().selectedProfileId, family.id);
+  for (const [index, { result }] of second.entries()) {
+    assert.ok(result.result.saju.solar_birth.startsWith("1990-08-18"));
+    assert.notDeepEqual(result.interpretation.summary + JSON.stringify(result.result.calculations),
+      first[index].result.interpretation.summary + JSON.stringify(first[index].result.result.calculations));
+  }
+  assert.throws(() => store.purchaseReading("preluck"), { code: "self_reading_available" });
+  assert.equal(store.listReadings().length, 0);
+  assert.equal(store.read().transactions.length, 0);
+});
+
+test("the biorhythm graph centers the displayed values on today's date for the selected birth", () => {
+  const { store } = member();
+  const rhythmResult = () => store.selfReadings().find(({ service }) => service.id === "biorhythm").result.result;
+  const timeline = (result) => mockBiorhythmTimeline(result.saju.solar_birth, result.period_start);
+  const valuesAt = (series, index) => Object.fromEntries(
+    Object.entries(series[index]).map(([key, rhythm]) => [key, rhythm.value]));
+  const original = rhythmResult();
+  const series = timeline(original);
+  assert.equal(series.length, 15);
+  assert.deepEqual(valuesAt(series, 7), original.calculations[0].values);
+  assert.notDeepEqual(valuesAt(series, 0), valuesAt(series, 14));
+  const nextDay = mockBiorhythmTimeline(original.saju.solar_birth, "2026-12-11");
+  assert.deepEqual(nextDay.slice(0, -1), series.slice(1));
+  store.saveProfile({ name: "가족", relation: "family", birth: birth({ day: 18, hour: null, minute: null, time_unknown: true }) });
+  const switched = rhythmResult();
+  assert.equal(switched.saju.pillars.hour, null);
+  assert.deepEqual(valuesAt(timeline(switched), 7), switched.calculations[0].values);
+  assert.notDeepEqual(timeline(switched), series);
+});
+
+test("chart readings cache each focus per birth snapshot and share the existing consultation ledger", () => {
+  const { store, storage, profile } = member();
+  const paid = store.purchaseReading("lifetime");
+  store.topUp(1000);
+  const ledgerBefore = store.read().transactions;
+  const whole = store.openChartReading("all", profile.id);
+  const elements = ["목", "화", "토", "금", "수"].map((focus) => store.openChartReading(focus, profile.id));
+  const wood = elements[0];
+  assert.equal(whole.serviceId, CHART_READING_SERVICE);
+  assert.equal(whole.price, 0);
+  assert.equal(new Set([whole.id, ...elements.map(({ id }) => id)]).size, 6);
+  assert.match(wood.result.interpretation.summary, /기둥/);
+  assert.match(whole.result.interpretation.summary, /태어난 날/);
+  assert.deepEqual(store.read().transactions, ledgerBefore);
+  assert.equal(store.read().balance, 1000);
+  assert.throws(() => store.openChartReading("invalid", profile.id), { code: "unknown_chart_focus" });
+  assert.throws(() => store.openChartReading("all", "old-selection"), { code: "profile_changed" });
+  const restored = createJourneyStore({ storage, now: () => FIXED_NOW + 86400000 });
+  assert.deepEqual(restored.openChartReading("목", profile.id), wood);
+  assert.deepEqual(restored.getReading(paid.id), paid);
+  const answer = restored.sendMessage(wood.id, "이 내용을 어떻게 읽으면 좋아?");
+  assert.equal(answer.balance, 900);
+  assert.match(answer.message.text, /목의 기운 풀이/);
+  assert.equal(restored.openChartReading("목", profile.id).messages.length, 2);
+  assert.equal(restored.read().transactions.filter(({ type }) => type === "chat").length, 1);
+  restored.saveProfile({ ...profile, birth: birth({ day: 18 }) });
+  const edited = restored.openChartReading("목", profile.id);
+  assert.notEqual(edited.id, wood.id);
+  assert.notEqual(edited.result.interpretation.summary, wood.result.interpretation.summary);
+  const other = restored.saveProfile({ name: "가족", relation: "family", birth: birth({ day: 18 }) });
+  assert.notEqual(restored.openChartReading("목", other.id).id, edited.id);
+  assert.deepEqual(restored.getReading(wood.id).profileSnapshot.birth, birth());
+  assert.equal(restored.read().balance, 900);
 });
 
 test("birth-based purchases reopen on later days and keep older date-keyed purchases without charging again", () => {
@@ -213,6 +320,8 @@ test("chat requires an owned result and sufficient AriMoney before changing any 
   assert.throws(() => store.sendMessage("unowned-reading", "조금 더 이야기해 볼까요?"), { code: "reading_not_found" });
   const reading = store.purchaseReading("daily", { targetDate: "2026-12-10" });
   const before = store.read();
+  assert.equal(reading.price, 0);
+  assert.equal(before.transactions.length, 0);
   assert.throws(() => store.sendMessage(reading.id, "오늘 먼저 해볼 작은 일은 무엇일까요?"), { code: "insufficient_balance" });
   assert.deepEqual(store.read(), before, "insufficient funds cannot append a message or a charge");
   assert.ok(ARI_PACKAGES.includes(1000));
@@ -259,6 +368,8 @@ test("unknown birth time is retained as unknown in profiles and purchased chart 
   assert.equal(chart.pillars.hour, null);
   assert.equal(chart.time_unknown, true);
   assert.ok(!chart.solar_birth.includes("T"));
+  assert.deepEqual(chart.elements, { 목: 1, 화: 0, 토: 2, 금: 1, 수: 2 });
+  assert.deepEqual(store.previewSaju(birth()).elements, { 목: 1, 화: 0, 토: 2, 금: 3, 수: 2 });
   const reading = store.purchaseReading("daily");
   assert.deepEqual(reading.profileSnapshot.birth, unknown);
   assert.equal(reading.result.result.saju.pillars.hour, null);

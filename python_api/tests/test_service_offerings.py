@@ -202,7 +202,10 @@ def test_service_input_conditions_are_visible_in_the_operations(api_with_sources
     assert next(iter(samples(growth).values()))["value"]["partner"]
     assert "양력" in operations["/v1/un/jewelryluck"]["description"]
     assert "12띠" in operations["/v1/un/ddiluck"]["description"]
-    assert "상징" in operations["/v1/un/preluck"]["description"]
+    past_life = operations["/v1/un/preluck"]
+    assert "상징" in past_life["description"]
+    assert past_life["summary"].startswith("재미로 보는 내전생")
+    assert "도통" not in str(schema)
     assert "주기" in operations["/v1/fortunes/biorhythm"]["description"]
     annual = operations["/v1/fortunes/yearly"]
     assert next(iter(samples(annual).values()))["value"]["target_date"].startswith("2027-")

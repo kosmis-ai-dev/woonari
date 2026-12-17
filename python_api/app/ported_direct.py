@@ -11,6 +11,7 @@ from app.legacy_life_wealth import sipkyuk
 from app.manse_store import ManseDataError, get_manse_store
 from app.models import SajuResult
 from app.rules import GANJI, ten_god
+from app.service_offerings import PAST_LIFE_TITLE
 
 if TYPE_CHECKING:
     from app.service_models import ServiceRequest
@@ -44,7 +45,7 @@ SERVICES = {
                       parameters={"zipcode": "000000", "addr": "테스트12길3", "addr2": "4층5호"},
                       help={"zipcode": "원본 규칙의 6자리 우편번호. 현행 5자리로 자동 대체하지 않습니다.",
                             "addr/addr2": "주소의 연속 숫자 구간만 계산합니다. 입력 원문은 반환하지 않습니다."}),
-    "preluck": _spec("도통 전생록", birth=True),
+    "preluck": _spec(PAST_LIFE_TITLE, birth=True),
     "correctyouluck": _spec("나와 맞는 이성 궁합", birth=True),
     "flowerluck": _spec("탄생화운세", birth=True, ready=False),
     "jewelryluck": _spec("탄생석운세", birth=True, ready=False),

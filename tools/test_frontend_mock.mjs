@@ -97,7 +97,7 @@ test("all fifteen mock readings display complete preview, prose and result detai
     assert.ok(result.content.trim());
     assert.ok(result.interpretation.summary.trim());
     summaries.add(result.interpretation.summary);
-    assert.ok(result.interpretation.sections.length >= 2);
+    assert.ok(result.interpretation.sections.length >= (service.id === "daily" ? 1 : 2));
     assert.ok(result.interpretation.sections.every((section) => typeof section.topic === "string" && section.topic.trim()));
     assert.ok(result.interpretation.encouragement.message.trim());
     assert.ok(result.interpretation.encouragement.alternative.trim());

@@ -33,7 +33,7 @@ CR-021 이후 복원 출처·표별 행 수·매핑 상태는 공개 API로 반�
 | 서비스 | 원본 표 | 적용 범위 |
 |---|---|---|
 | 평생사주 | `TB_Saju_Private`, `TB_Saju_DangSaju`, `TB_Saju_OtherUnse` | 일주·당사주 문자·십격과 social/money 키의 실제 원문 |
-| 도통 전생록 | `tbPreLife` | 원본 연·음력 월·일 조회 키, 별도 flag 4 자료는 자동 사용하지 않음 |
+| 재미로 보는 내전생 | `tbPreLife` | 원본 연·음력 월·일 조회 키, 별도 flag 4 자료는 자동 사용하지 않음 |
 | 탄생화 | `TB_FlowerLuck` | 양력 월·일 366개와 꽃 이름·꽃말·원산지·원문 |
 | 탄생석 | `TB_birthStoneLuck` | 양력 월 1~12와 보석 이름·상징·원문 |
 | 탄생일 | `TB_birthDayLuck` | 월·일 본문. 별도 사건·인물 표가 없어 전체 서비스는 자료 대기 |

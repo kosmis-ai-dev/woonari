@@ -20,7 +20,7 @@
 | 서로를 성장시키는 비결 | `/v1/un/ourgrowthluck` |
 | 탄생화운세 | `/v1/un/flowerluck` |
 | 탄생석운세 | `/v1/un/jewelryluck` |
-| 도통 전생록 | `/v1/un/preluck` |
+| 재미로 보는 내전생 | `/v1/un/preluck` |
 
 현재 실행 환경에서 필요한 자료가 준비된 항목만 표시합니다. 꽃·보석 자료가 준비되지 않은 환경에서는 해당 두 항목을 제외한 15종이 표시됩니다. 미지원 항목은 목록과 Swagger에서 제외하며 직접 요청하면 `503 result_unavailable`로 응답합니다.
 

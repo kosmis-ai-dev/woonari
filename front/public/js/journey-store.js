@@ -1,17 +1,30 @@
 /** CR-050 / T-082; CR-053 / T-090: browser-only journeys and restartable onboarding. */
 import { readMemberBirth } from "./birth-input.js";
 import { mockFortune, mockSaju } from "./mock-client.js";
-import { findService, serviceOptions } from "./services.js";
+import { findService, serviceOptions, SELF_SERVICES } from "./services.js";
 
 export const JOURNEY_STORAGE_KEY = "woonari:journey:v1";
 export const SINGLE_READING_PRICE = 1100;
 export const ARI_PACKAGES = Object.freeze([1000, 3000, 5000]);
 export const TOKENS_PER_ARI = 10;
 export const CHAT_REPLY_COST = 100;
+export const CHART_READING_SERVICE = "saju-insight";
 const PROVIDERS = new Set(["naver", "kakao", "google"]);
 const DAY_SERVICES = new Set(["daily", "love", "biorhythm", "meetluck", "studentluck"]);
 const USER_ID = "journey-member";
 const DAY_MS = 86400000;
+const PILLAR_ELEMENTS = {
+  목: "甲乙寅卯", 화: "丙丁巳午", 토: "戊己辰戌丑未", 금: "庚辛申酉", 수: "壬癸亥子",
+};
+const CHART_REFLECTIONS = {
+  목: "새로 시작해 보고 싶은 일이 있다면, 오늘 할 수 있는 첫걸음은 무엇인가요?",
+  화: "요즘 더 활기를 주고 싶은 일과 여유를 두고 싶은 일은 무엇인가요?",
+  토: "여러 일이 겹쳐도 계속 지키고 싶은 일상의 기준 한 가지는 무엇인가요?",
+  금: "하던 일 중 하나를 마무리한다면 어디까지 정리하면 충분할까요?",
+  수: "지금 답을 내리기보다 시간을 두고 다시 살펴보고 싶은 고민은 무엇인가요?",
+};
+const PILLAR_LABELS = { year: "해", month: "달", day: "날", hour: "시" };
+const PILLAR_SEASONS = { 봄: "寅卯辰", 여름: "巳午未", 가을: "申酉戌", 겨울: "亥子丑" };
 const copy = (value) => JSON.parse(JSON.stringify(value));
 const pad = (value) => String(value).padStart(2, "0");
 const memoryByStorage = new WeakMap();
@@ -23,6 +36,7 @@ export class JourneyError extends Error {
 }
 
 export function journeyServicePeriod(serviceId) {
+  if (serviceId === CHART_READING_SERVICE) return "birth";
   if (!findService(serviceId)) throw new JourneyError("선택한 운세를 다시 확인해 주세요.", "unknown_service");
   return serviceId === "yearly" ? "year" : DAY_SERVICES.has(serviceId) ? "day" : "birth";
 }
@@ -34,7 +48,7 @@ function readingKey(serviceId, profileId, birth, target, partner) {
 function keyForSavedReading(reading) {
   // Earlier screen builds keyed every service by date. Preserve those purchases
   // and their original bodies while recognizing unchanged natal snapshots.
-  if (journeyServicePeriod(reading.serviceId) !== "birth") return reading.key;
+  if (reading.serviceId === CHART_READING_SERVICE || journeyServicePeriod(reading.serviceId) !== "birth") return reading.key;
   return readingKey(reading.serviceId, reading.profileId, reading.profileSnapshot.birth,
     "natal", reading.partnerSnapshot);
 }
@@ -66,12 +80,81 @@ function chartFor(birth) {
   if (birth.time_unknown) {
     chart.pillars.hour = null;
     chart.solar_birth = `${birth.year}-${pad(birth.month)}-${pad(birth.day)}`;
-    chart.elements = { 목: 1, 화: 1, 토: 1, 금: 2, 수: 1 };
     chart.time_unknown = true;
     chart.element_note = "태어난 시각을 제외한 화면 확인용 예시";
   }
+  const characters = Object.values(chart.pillars).map((pillar) => pillar?.hanja || "").join("");
+  chart.elements = Object.fromEntries(Object.entries(PILLAR_ELEMENTS).map(([element, symbols]) =>
+    [element, Array.from(characters).filter((character) => symbols.includes(character)).length]));
   return chart;
 }
+
+function isChartFocus(focus) {
+  return focus === "all" || Object.hasOwn(PILLAR_ELEMENTS, focus);
+}
+
+function mockChartReading(chart, focus) {
+  const elements = Object.keys(PILLAR_ELEMENTS);
+  const dayElement = elements.find((element) => PILLAR_ELEMENTS[element].includes(chart.day_master));
+  const datePillar = chart.pillars.day.hangul;
+  const basis = `이 예시에서 태어난 날의 두 글자는 ‘${datePillar}’이고, 첫 글자는 오행 중 ‘${dayElement}’에 속해요.`;
+  const month = chart.pillars.month;
+  const season = Object.keys(PILLAR_SEASONS).find((name) => PILLAR_SEASONS[name].includes(month.hanja[1]));
+  const seasonText = `예시의 달 기둥(${month.hangul})이 가리키는 계절은 ‘${season}’이에요. 전통 풀이에서는 같은 오행도 이 계절과 다른 기운의 관계를 함께 살펴봐요.`;
+  const counts = elements.map((element) => `${element} ${chart.elements[element]}개`);
+  const overview = `표시된 글자를 세면 ${counts.join(", ")}예요.` +
+    (chart.time_unknown ? " 태어난 시간을 모르므로 해·달·날에 해당하는 여섯 글자를 살펴봤어요." : " 해·달·날·시에 해당하는 여덟 글자를 살펴봤어요.");
+  const sections = [];
+  let summary;
+  if (focus === "all") {
+    summary = basis;
+    sections.push({ topic: "오행이 모여 있는 모습", text: overview });
+  } else {
+    const positions = Object.entries(chart.pillars).filter(([, pillar]) =>
+      Array.from(pillar?.hanja || "").some((character) => PILLAR_ELEMENTS[focus].includes(character)))
+      .map(([key]) => PILLAR_LABELS[key]);
+    summary = positions.length
+      ? `이 예시에서 ‘${focus}’에 해당하는 글자 ${chart.elements[focus]}개가 태어난 ${positions.join("·")} 기둥에 있어요.`
+      : `이 예시에서 현재 볼 수 있는 기둥의 글자에는 ‘${focus}’에 해당하는 글자가 없어요.`;
+    const distance = (elements.indexOf(focus) - elements.indexOf(dayElement) + elements.length) % elements.length;
+    const relations = ["기준 기운과 같은 요소", "기준 기운에서 이어지는 요소", "기준 기운의 조절을 받는 요소",
+      "기준 기운을 조절하는 요소", "기준 기운을 돕는 요소"];
+    const relation = positions.length ? ` 전통적인 오행 관계에서 ‘${focus}’는 태어난 날의 첫 글자와 비교하면 ${relations[distance]}로 살펴볼 수 있어요.` : "";
+    sections.push({ topic: "태어난 날의 기운과 함께 보기", text: basis + relation });
+    if (chart.time_unknown) sections.push({ topic: "풀이에 사용한 범위", text: overview });
+  }
+  sections.push({ topic: "달 기둥에서 보는 계절", text: seasonText });
+  sections.push({ topic: "일상에서 돌아볼 질문", text: CHART_REFLECTIONS[focus === "all" ? dayElement : focus] });
+  return { mock: true, interpretation: { summary, sections }, result: { saju: chart },
+    content: [summary, ...sections.map(({topic, text}) => `${topic}\n${text}`)].join("\n\n") };
+}
+
+function updatePastLifeLabels(state) {
+  const title = findService("preluck").name;
+  const renamed = new Map();
+  for (const reading of state.readings) {
+    if (reading.serviceId !== "preluck" || reading.serviceName === title) continue;
+    const previous = reading.serviceName;
+    reading.serviceName = title;
+    if (typeof previous !== "string" || !previous) continue;
+    renamed.set(reading.id, previous);
+    if (reading.result.result.title === previous) reading.result.result.title = title;
+    for (const message of reading.messages) {
+      if (message.role === "assistant") {
+        message.text = message.text.replace(`의 ${previous}에서 함께 살펴본`, `의 ${title}에서 함께 살펴본`);
+      }
+    }
+  }
+  if (!renamed.size) return state;
+  for (const entry of state.transactions) {
+    const previous = renamed.get(entry?.readingId);
+    if (!previous) continue;
+    const suffix = entry.type === "reading" ? " 단품 구매" : entry.type === "chat" ? " 이어서 상담" : null;
+    if (suffix && entry.label === previous + suffix) entry.label = title + suffix;
+  }
+  return state;
+}
+
 function validSavedState(raw) {
   if (raw?.version !== 1 || typeof raw.authenticated !== "boolean" || !Number.isSafeInteger(raw.sequence)
     || raw.sequence < 0 || !Number.isSafeInteger(raw.balance) || raw.balance < 0
@@ -90,9 +173,14 @@ function validSavedState(raw) {
     if (new Set(profiles.map(({ id }) => id)).size !== profiles.length) return null;
     if (raw.selectedProfileId !== null && !profiles.some(({ id }) => id === raw.selectedProfileId)) return null;
     for (const reading of raw.readings) {
-      if (!reading || !findService(reading.serviceId) || reading.ownerId !== USER_ID
+      const chartReading = reading?.serviceId === CHART_READING_SERVICE;
+      const validService = chartReading ? isChartFocus(reading.chartFocus) : findService(reading?.serviceId);
+      const validPrice = chartReading ? reading.price === 0
+        : reading?.price === SINGLE_READING_PRICE || (reading?.serviceId === "daily" && reading.price === 0);
+      if (!reading || !validService || reading.ownerId !== USER_ID
         || typeof reading.id !== "string" || typeof reading.key !== "string"
-        || typeof reading.profileId !== "string" || reading.price !== SINGLE_READING_PRICE
+        || typeof reading.profileId !== "string"
+        || !validPrice
         || !reading.profileSnapshot || !reading.result?.interpretation || !reading.result?.result
         || typeof reading.result.content !== "string" || !Array.isArray(reading.messages)) return null;
       validateBirth(reading.profileSnapshot.birth);
@@ -101,9 +189,9 @@ function validSavedState(raw) {
     }
     if (new Set(raw.readings.map(({ id }) => id)).size !== raw.readings.length
       || new Set(raw.readings.map(({ key }) => key)).size !== raw.readings.length) return null;
-    return { ...emptyState(), ...copy(raw), profiles,
+    return updatePastLifeLabels({ ...emptyState(), ...copy(raw), profiles,
       requiresProfileSelection: raw.requiresProfileSelection === true,
-      requiresBirthRegistration: raw.requiresBirthRegistration === true };
+      requiresBirthRegistration: raw.requiresBirthRegistration === true });
   } catch { return null; }
 }
 
@@ -181,18 +269,31 @@ export function createJourneyStore({ storage = defaultStorage(), now = Date.now 
       partner = profileById(state, options.partnerProfileId);
       if (partner.id === profile.id) throw new JourneyError("서로 다른 두 사람의 사주를 선택해 주세요.", "partner_required");
     }
-    const key = readingKey(serviceId, profile.id, profile.birth,
-      journeyServicePeriod(serviceId) === "birth" ? "natal" : targetDate, partner);
+    // Keep previously purchased daily snapshots available in the library.
+    const target = serviceId === "daily" ? `free:${targetDate}` :
+      journeyServicePeriod(serviceId) === "birth" ? "natal" : targetDate;
+    const key = readingKey(serviceId, profile.id, profile.birth, target, partner);
     return { service, profile, partner, key, targetDate, targetYear };
   }
   function ownedReading(state, id) {
     requireSession(state);
     const reading = state.readings.find((item) => item.id === id && item.ownerId === state.user.id);
-    if (!reading) throw new JourneyError("구매한 운세를 찾지 못했어요. 내 운세함에서 다시 선택해 주세요.", "reading_not_found");
+    if (!reading) throw new JourneyError("저장한 운세를 찾지 못했어요. 보관함에서 다시 선택해 주세요.", "reading_not_found");
     return reading;
   }
   function transaction(state, type, amount, label, extra = {}) {
     state.transactions.unshift({ id: nextId(state, "transaction"), type, amount, label, createdAt: timestamp(), ...extra });
+  }
+  function saveReading(state, { serviceId, serviceName, profile, partner = null, key, targetDate = null,
+    targetYear = null, price, result, chartFocus }) {
+    const reading = { id: nextId(state, "reading"), ownerId: USER_ID, key, serviceId, serviceName,
+      profileId: profile.id, profileName: profile.name, profileSnapshot: copy(profile), partnerSnapshot: copy(partner),
+      targetDate, targetYear, purchasedAt: timestamp(), price, result, messages: [],
+      ...(chartFocus ? { chartFocus } : {}) };
+    state.readings.unshift(reading);
+    if (price) transaction(state, "reading", -price, `${serviceName} 단품 구매`, { currency: "KRW", readingId: reading.id });
+    save(state);
+    return copy(reading);
   }
   function authenticate(provider, signup) {
     if (!PROVIDERS.has(provider)) throw new JourneyError("로그인 방법을 다시 선택해 주세요.", "invalid_provider");
@@ -234,6 +335,30 @@ export function createJourneyStore({ storage = defaultStorage(), now = Date.now 
       state.selectedProfileId = id; state.requiresProfileSelection = false; save(state); return copy(state);
     },
     previewSaju(birth) { return copy(chartFor(validateBirth(birth))); },
+    selfReadings() {
+      const profile = selectedProfile(load());
+      const birth = profile.birth.time_unknown ? { ...profile.birth, hour: 0, minute: 0 } : profile.birth;
+      const target_date = kstDate(timestamp());
+      const chart = chartFor(profile.birth);
+      return SELF_SERVICES.map((service) => {
+        const result = mockFortune(service, { birth, target_date });
+        result.result.saju = copy(chart);
+        return { service, result };
+      });
+    },
+    openChartReading(focus, expectedProfileId) {
+      const state = load();
+      const profile = selectedProfile(state);
+      if (profile.id !== expectedProfileId) throw new JourneyError("현재 선택된 사주를 다시 확인해 주세요.", "profile_changed");
+      if (!isChartFocus(focus)) throw new JourneyError("살펴볼 풀이를 다시 선택해 주세요.", "unknown_chart_focus");
+      const key = readingKey(CHART_READING_SERVICE, profile.id, profile.birth, `v1:${focus}`, null);
+      const existing = state.readings.find((item) => item.key === key && item.ownerId === USER_ID);
+      if (existing) return copy(existing);
+      const result = mockChartReading(chartFor(profile.birth), focus);
+      const serviceName = focus === "all" ? "사주 전체 풀이" : `${focus}의 기운 풀이`;
+      return saveReading(state, { serviceId: CHART_READING_SERVICE, serviceName, profile, key, price: 0,
+        result, chartFocus: focus });
+    },
     currentReading(serviceId, options) {
       const state = load(); const selection = readingSelection(state, serviceId, options);
       return copy(state.readings.find((item) => keyForSavedReading(item) === selection.key && item.ownerId === USER_ID) || null);
@@ -242,18 +367,17 @@ export function createJourneyStore({ storage = defaultStorage(), now = Date.now 
       const state = load(); const selection = readingSelection(state, serviceId, options);
       const existing = state.readings.find((item) => keyForSavedReading(item) === selection.key && item.ownerId === USER_ID);
       if (existing) return copy(existing);
+      if (SELF_SERVICES.some((service) => service.id === serviceId)) {
+        throw new JourneyError("나를 알아보기에서 이 이야기를 바로 볼 수 있어요.", "self_reading_available");
+      }
       const { service, profile, partner, key, targetDate, targetYear } = selection;
       const preparedBirth = (birth) => ({ ...birth, ...(birth.time_unknown ? { hour: 0, minute: 0 } : {}) });
       const result = mockFortune(service, { birth: preparedBirth(profile.birth), target_date: targetDate,
         ...(partner ? { partner: preparedBirth(partner.birth) } : {}) });
       result.result.saju = chartFor(profile.birth);
       if (partner) result.result.partner_saju = chartFor(partner.birth);
-      const reading = { id: nextId(state, "reading"), ownerId: USER_ID, key, serviceId, serviceName: service.name,
-        profileId: profile.id, profileName: profile.name, profileSnapshot: copy(profile), partnerSnapshot: copy(partner),
-        targetDate, targetYear, purchasedAt: timestamp(), price: SINGLE_READING_PRICE, result, messages: [] };
-      state.readings.unshift(reading);
-      transaction(state, "reading", -SINGLE_READING_PRICE, `${service.name} 단품 구매`, { currency: "KRW", readingId: reading.id });
-      save(state); return copy(reading);
+      const price = serviceId === "daily" ? 0 : SINGLE_READING_PRICE;
+      return saveReading(state, { serviceId, serviceName: service.name, profile, partner, key, targetDate, targetYear, price, result });
     },
     listReadings(profileId) {
       const state = load(); requireSession(state);
@@ -276,8 +400,10 @@ export function createJourneyStore({ storage = defaultStorage(), now = Date.now 
       const question = text.trim(); const estimate = estimateChatCost(question);
       if (state.balance < estimate.cost) throw new JourneyError("아리머니를 충전하면 대화를 이어갈 수 있어요.", "insufficient_balance");
       const userMessage = { id: nextId(state, "message"), role: "user", text: question, createdAt: timestamp() };
+      const context = reading.serviceId === CHART_READING_SERVICE ? reading.serviceName
+        : `${reading.profileName === "나" ? "너" : reading.profileName}의 ${reading.serviceName}`;
       const message = { id: nextId(state, "message"), role: "assistant",
-        text: `${reading.profileName === "나" ? "너" : reading.profileName}의 ${reading.serviceName}에서 함께 살펴본 이야기를 이어가 볼게요. ${reading.result.interpretation.summary}\n\n지금 고민에서 가장 마음에 걸리는 장면을 하나 골라보세요. 오늘 바꿀 수 있는 작은 행동과, 잠시 기다려도 되는 일을 나누어 적어보면 선택이 조금 가벼워질 수 있어요. 어떤 선택을 하든 한 번에 모든 답을 정할 필요는 없어요.`,
+        text: `${context}에서 함께 살펴본 이야기를 이어가 볼게요. ${reading.result.interpretation.summary}\n\n지금 고민에서 가장 마음에 걸리는 장면을 하나 골라보세요. 오늘 바꿀 수 있는 작은 행동과, 잠시 기다려도 되는 일을 나누어 적어보면 선택이 조금 가벼워질 수 있어요. 어떤 선택을 하든 한 번에 모든 답을 정할 필요는 없어요.`,
         createdAt: timestamp(), tokens: estimate.totalTokens, inputTokens: estimate.inputTokens,
         outputTokens: estimate.outputTokens, cost: estimate.cost };
       reading.messages.push(userMessage, message); state.balance -= estimate.cost;

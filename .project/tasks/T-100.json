@@ -1,0 +1,41 @@
+{
+  "id": "T-100",
+  "title": "내 사주 오행 화면의 출처 링크 제거",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F13",
+    "F16"
+  ],
+  "dependsOn": [
+    "T-099"
+  ],
+  "changes": [
+    "CR-061"
+  ],
+  "description": "로컬 모의 내 사주 화면의 오행 영역에서 출처 링크를 제거한다.",
+  "acceptance": [
+    "내 사주 오행 영역에서 외부 출처 링크 숨김",
+    "오행 분포와 유형별 설명 표시"
+  ],
+  "tests": [
+    "npm --prefix front run build",
+    "tools/test_journey.mjs"
+  ],
+  "createdAt": "2026-12-17",
+  "updatedAt": "2026-12-17",
+  "history": [
+    {
+      "date": "2026-12-17",
+      "by": "ai",
+      "change": "CR-061",
+      "text": "요청 접수 및 로컬 수정 착수"
+    },
+    {
+      "date": "2026-12-17",
+      "by": "ai",
+      "change": "CR-061",
+      "text": "T-100 완료. 내 사주 오행 영역은 공통 상징 설명을 표시하며 별도 출처 링크를 표시하지 않는다. Node 154개와 모의 빌드가 통과했고 빌드 결과에서 링크 제거를 확인했다."
+    }
+  ]
+}

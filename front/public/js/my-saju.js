@@ -352,7 +352,7 @@ function mountMemberPage() {
 
 if (typeof globalThis.document !== "undefined") {
   startFrontend(globalThis.location, () => {
-    if (frontendDataMode() === "mock") void import("./journey.js").then(({ mountJourney }) => mountJourney({ container: document.querySelector("#member-app"), initialScreen: "profiles" }));
+    if (frontendDataMode() === "mock") void import("./journey.js").then(({ mountJourney }) => mountJourney({ container: document.querySelector("#member-app"), initialScreen: "chart" }));
     else mountMemberPage();
   });
 }

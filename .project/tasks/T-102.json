@@ -1,0 +1,49 @@
+{
+  "id": "T-102",
+  "title": "사주·운세 개편 정적 프론트 배포",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F13",
+    "F14",
+    "F16",
+    "F17"
+  ],
+  "dependsOn": [
+    "T-097",
+    "T-098",
+    "T-099",
+    "T-100",
+    "T-101"
+  ],
+  "changes": [
+    "CR-063"
+  ],
+  "description": "CR-058~CR-062의 검증된 로컬 모의 프론트를 기존 woonari.com/www에 공식 정적 배포한다. 기존 배포 상태와 해시 자산을 보존하고, 공개 자산과 모바일 화면을 확인한다.",
+  "acceptance": [
+    "공식 로컬 모의 빌드와 회귀 검증",
+    "기존 전용 S3·CloudFront에서 두 도메인 정적 자산 SHA256/MIME 및 HTTP→HTTPS·S3 직접 보호 확인",
+    "공개 화면의 모의 흐름 확인 및 작업·기능 명세 갱신"
+  ],
+  "tests": [
+    "node --test tools/test_*.mjs",
+    "tools/test_frontend_deploy.py",
+    "공식 정적 배포 및 공개 브라우저 확인"
+  ],
+  "createdAt": "2026-12-17",
+  "updatedAt": "2026-12-17",
+  "history": [
+    {
+      "date": "2026-12-17",
+      "by": "ai",
+      "change": "CR-063",
+      "text": "착수"
+    },
+    {
+      "date": "2026-12-17",
+      "by": "ai",
+      "change": "CR-063",
+      "text": "T-102 완료. 기존 woonari.com/www의 공식 모의 프론트 배포를 2026-12-17T09:51:09Z에 검증했다. CloudFront와 두 도메인 정적 자산 10개 SHA256/MIME, HTTP→HTTPS, S3 직접403, 기존 배포 리소스 일치 확인. 공개 390px에서 모의 등록·오늘의 무료 풀이·내전생/바이오리듬 그래프·오행 풀이 동일 ID 재열람·사주 전체 풀이와 상담/충전 진입을 확인했다. Node 155개, 배포·게시 도구 338개, 카탈로그·Swagger 86개 통과."
+    }
+  ]
+}

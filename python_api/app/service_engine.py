@@ -201,7 +201,7 @@ def analyze_service(service_id: str, request: ServiceRequest) -> ServiceAnalysis
         for column in selector.get("columns", []):
             targets.append(NarrativeTarget(
                 id=f"{identifier}.{column}",
-                topic=selector.get("topics", {}).get(column, selector.get("purpose", item["original_name"])),
+                topic=selector.get("topics", {}).get(column, selector.get("purpose", item["name"])),
                 output_field=column, evidence_ids=["service-decision", evidence_id],
                 constraints=[
                     "원본 선택키·분기·수치를 유지하고 미확보 사실 속성을 만들지 않는다.",
@@ -213,7 +213,7 @@ def analyze_service(service_id: str, request: ServiceRequest) -> ServiceAnalysis
         unresolved = ["이 분기의 원본 해석 출력 계약이 확정되지 않았습니다."]
     return ServiceAnalysis(
         reader_gender=_reader_gender(request),
-        service_id=service_id, kind=service_id, title=item["original_name"],
+        service_id=service_id, kind=service_id, title=item["name"],
         target_date=request.target_date,
         period_start=decision.get("period_start", request.target_date),
         period_end=decision.get("period_end", request.target_date),
