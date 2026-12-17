@@ -7,11 +7,6 @@ export function formatBirthDigits(value) {
   return String(value ?? "").replace(/\D/g, "").slice(0, 8);
 }
 
-export function formatTimeDigits(value) {
-  const digits = String(value ?? "").replace(/\D/g, "").slice(0, 4);
-  return digits.length < 2 ? digits : `${digits.slice(0, 2)}:${digits.slice(2)}`;
-}
-
 function koreanToday() {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" })
     .formatToParts(new Date());
@@ -52,12 +47,32 @@ export function readJourneyBirth(values, { today = koreanToday() } = {}) {
     }
     if (dateKey > today) throw new JourneyBirthError("아직 지나지 않은 생일은 입력할 수 없어요.", field(month > Number(today.slice(5, 7)) ? "month" : "day"));
   }
-  const unknown = selected(get("time_unknown"));
+  const meridiem = get("birth_meridiem");
+  const hourInput = get("birth_hour");
+  const minuteInput = get("birth_minute");
+  const splitTime = [meridiem, hourInput, minuteInput].some((value) => value !== undefined && value !== null);
+  const unknown = splitTime ? meridiem === "unknown" : selected(get("time_unknown"));
   let hour = null; let minute = null;
   if (!unknown) {
-    const time = String(get("birth_time") ?? "").match(/^([01]\d|2[0-3]):([0-5]\d)$/);
-    if (!time) throw new JourneyBirthError("태어난 시간을 시·분 4자리로 입력하거나 모름을 선택해 주세요.", "birth_time");
-    hour = Number(time[1]); minute = Number(time[2]);
+    if (splitTime) {
+      if (meridiem !== "am" && meridiem !== "pm") {
+        throw new JourneyBirthError("오전, 오후 또는 모름을 선택해 주세요.", "birth_meridiem");
+      }
+      const hours = String(hourInput ?? "").trim();
+      const minutes = String(minuteInput ?? "").trim();
+      if (!/^(0?[1-9]|1[0-2])$/.test(hours)) {
+        throw new JourneyBirthError("태어난 시는 1부터 12까지 입력해 주세요.", "birth_hour");
+      }
+      if (!/^[0-5]?\d$/.test(minutes)) {
+        throw new JourneyBirthError("태어난 분은 0부터 59까지 입력해 주세요.", "birth_minute");
+      }
+      hour = Number(hours) % 12 + (meridiem === "pm" ? 12 : 0);
+      minute = Number(minutes);
+    } else {
+      const time = String(get("birth_time") ?? "").match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+      if (!time) throw new JourneyBirthError("태어난 시간을 시·분 4자리로 입력하거나 모름을 선택해 주세요.", "birth_time");
+      hour = Number(time[1]); minute = Number(time[2]);
+    }
   }
   return { year, month, day, hour, minute, gender, calendar,
     leap_month: calendar === "lunar" && selected(get("leap_month")), time_unknown: unknown };
@@ -84,7 +99,7 @@ export function createJourneyBirthForm({ document = globalThis.document, profile
     const input = make("input", "jb-input"); input.type = "text"; input.id = label.htmlFor; input.name = name;
     input.value = ""; input.placeholder = placeholder; input.required = true;
     if (maxLength) input.maxLength = maxLength;
-    if (numeric) { input.setAttribute("inputmode", "numeric"); input.setAttribute("pattern", name === "birth_time" ? "[0-9:]*" : "[0-9]*"); }
+    if (numeric) { input.setAttribute("inputmode", "numeric"); input.setAttribute("pattern", "[0-9]*"); }
     input.setAttribute("autocomplete", "off");
     fields.set(name, input); controls.push(input); box.append(label);
     if (suffix) {
@@ -106,6 +121,7 @@ export function createJourneyBirthForm({ document = globalThis.document, profile
     }
     fields.set(name, entries); box.append(options); return box;
   }
+  const radioValue = (name) => fields.get(name)?.find((input) => input.checked)?.value;
   let nameInput;
   if (showName) {
     const field = inputField("name", "누구의 사주인가요?", { placeholder: "나, 가족, 친구의 이름이나 별명", maxLength: 20 });
@@ -136,65 +152,73 @@ export function createJourneyBirthForm({ document = globalThis.document, profile
     part.input.addEventListener("keydown", (event) => {
       if (event.key !== "Enter") return;
       event.preventDefault();
-      fields.get(index < 2 ? dateParts[index + 1][0] : "birth_time")?.focus();
+      focusField(index < 2 ? dateParts[index + 1][0] : "birth_meridiem");
     });
     dateGrid.append(part.box);
   }
   date.append(dateGrid, dateHint);
-  const gender = radios("gender", "성별", [["male", "남자"], ["female", "여자"]], profile?.birth?.gender || "male");
-  const time = inputField("birth_time", "태어난 시간", { numeric: true, placeholder: "예: 0930 → 09:30", maxLength: 5 });
-  time.input.required = true;
-  const timeHint = make("p", "jb-hint", "24시간 기준으로 시와 분을 입력해 주세요. 두 자리 뒤에 :가 자동으로 붙어요.");
-  timeHint.id = `${prefix}-time-hint`; time.input.setAttribute("aria-describedby", timeHint.id); time.box.append(timeHint);
-  let previousTime = "";
-  time.input.addEventListener("input", (event) => {
-    const raw = time.input.value; const caret = time.input.selectionStart;
-    let value = formatTimeDigits(raw);
-    let nextCaret;
-    // Deleting the automatic colon must still let a mobile user erase the hour.
-    if (event.inputType === "deleteContentBackward" && /^\d{2}:$/.test(previousTime) && /^\d{2}$/.test(raw)) value = raw.slice(0, 1);
-    else if (event.inputType === "deleteContentBackward" && previousTime[2] === ":" && !raw.includes(":") && caret === 2) {
-      value = formatTimeDigits(raw.slice(0, 1) + raw.slice(2)); nextCaret = 1;
-    }
-    time.input.value = value; previousTime = value;
-    if (typeof caret === "number") {
-      const digitsBefore = raw.slice(0, caret).replace(/\D/g, "").length;
-      const next = nextCaret ?? Math.min(value.length, digitsBefore < 2 ? digitsBefore : digitsBefore + 1);
-      time.input.setSelectionRange?.(next, next);
-    }
-  });
-  const unknownLabel = make("label", "jb-check");
-  const unknown = make("input"); unknown.type = "checkbox"; unknown.name = "time_unknown";
-  unknown.id = `${prefix}-time-unknown`; unknown.checked = profile?.birth?.time_unknown === true;
-  controls.push(unknown); unknownLabel.append(unknown, make("span", "", "태어난 시간 모름"));
-  time.box.append(unknownLabel);
-  function syncUnknown() {
-    time.input.disabled = busy || unknown.checked; time.input.required = !unknown.checked;
-    time.input.setAttribute("aria-disabled", String(unknown.checked));
+  const birth = profile?.birth;
+  const gender = radios("gender", "성별", [["male", "남자"], ["female", "여자"]], birth?.gender || "male");
+  const hasKnownTime = birth && !birth.time_unknown && Number.isInteger(birth.hour) && Number.isInteger(birth.minute);
+  let initialMeridiem;
+  if (birth?.time_unknown) initialMeridiem = "unknown";
+  else if (hasKnownTime) initialMeridiem = birth.hour < 12 ? "am" : "pm";
+  const time = radios("birth_meridiem", "태어난 시간", [["am", "오전"], ["pm", "오후"], ["unknown", "모름"]], initialMeridiem);
+  time.className = "jb-choice-group jb-time-group";
+  const timeGrid = make("div", "jb-time-grid");
+  const hour = inputField("birth_hour", "시", { numeric: true, placeholder: "09", maxLength: 2, suffix: "시" });
+  const minute = inputField("birth_minute", "분", { numeric: true, placeholder: "30", maxLength: 2, suffix: "분" });
+  for (const part of [hour, minute]) {
+    part.box.className = "jb-time-part";
+    part.input.addEventListener("input", () => {
+      const raw = part.input.value; const caret = part.input.selectionStart;
+      const digits = raw.replace(/\D/g, "").slice(0, 2);
+      if (digits === raw) return;
+      part.input.value = digits;
+      if (typeof caret === "number") {
+        const next = Math.min(raw.slice(0, caret).replace(/\D/g, "").length, digits.length);
+        part.input.setSelectionRange?.(next, next);
+      }
+    });
+    timeGrid.append(part.box);
   }
-  unknown.addEventListener("change", syncUnknown);
-  const calendar = radios("calendar", "양력·음력", [["solar", "양력"], ["lunar", "음력"]], profile?.birth?.calendar || "solar");
+  hour.input.setAttribute("enterkeyhint", "next");
+  hour.input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    minute.input.focus();
+  });
+  time.append(timeGrid);
+  function syncTimeChoice() {
+    const isUnknown = radioValue("birth_meridiem") === "unknown";
+    timeGrid.hidden = isUnknown;
+    for (const input of [hour.input, minute.input]) {
+      input.disabled = busy || isUnknown;
+      input.required = !isUnknown;
+    }
+  }
+  for (const input of fields.get("birth_meridiem")) input.addEventListener("change", syncTimeChoice);
+  const calendar = radios("calendar", "양력·음력", [["solar", "양력"], ["lunar", "음력"]], birth?.calendar || "solar");
   const leapLabel = make("label", "jb-check jb-leap");
   const leap = make("input"); leap.type = "checkbox"; leap.name = "leap_month";
   leap.id = `${prefix}-leap-month`; leap.checked = profile?.birth?.leap_month === true;
   controls.push(leap); leapLabel.append(leap, make("span", "", "음력 윤달이에요")); calendar.append(leapLabel);
-  const radioValue = (name) => fields.get(name)?.find((input) => input.checked)?.value;
   function syncCalendar() {
     const lunar = radioValue("calendar") === "lunar"; leapLabel.hidden = !lunar; leap.disabled = busy || !lunar;
     if (!lunar) leap.checked = false;
   }
   for (const input of fields.get("calendar")) input.addEventListener("change", syncCalendar);
-  group.append(date, gender, time.box, calendar);
-  const birth = profile?.birth;
+  group.append(date, gender, time, calendar);
   if (birth) {
     fields.get("year").value = String(birth.year);
     fields.get("month").value = String(birth.month).padStart(2, "0");
     fields.get("day").value = String(birth.day).padStart(2, "0");
-    if (!birth.time_unknown && Number.isInteger(birth.hour) && Number.isInteger(birth.minute)) {
-      time.input.value = `${String(birth.hour).padStart(2, "0")}:${String(birth.minute).padStart(2, "0")}`;
-    }
   }
-  previousTime = time.input.value; syncUnknown(); syncCalendar();
+  if (hasKnownTime) {
+    hour.input.value = String(birth.hour % 12 || 12).padStart(2, "0");
+    minute.input.value = String(birth.minute).padStart(2, "0");
+  }
+  syncTimeChoice(); syncCalendar();
   const error = make("p", "jb-error"); error.hidden = true; error.id = `${prefix}-error`;
   error.setAttribute("role", "alert"); error.setAttribute("tabindex", "-1");
   const actions = make("div", "jb-actions");
@@ -212,7 +236,7 @@ export function createJourneyBirthForm({ document = globalThis.document, profile
   function setBusy(value) {
     busy = value; group.disabled = value; form.setAttribute("aria-busy", String(value));
     for (const control of controls) control.disabled = value;
-    syncUnknown(); syncCalendar(); submit.textContent = value ? "저장하고 있어요…" : submitLabel;
+    syncTimeChoice(); syncCalendar(); submit.textContent = value ? "저장하고 있어요…" : submitLabel;
   }
   form.addEventListener("submit", async (event) => {
     event.preventDefault(); if (busy || destroyed) return;
@@ -224,8 +248,9 @@ export function createJourneyBirthForm({ document = globalThis.document, profile
       if (!name || Array.from(name).length > 20) throw new JourneyBirthError("이름이나 별명을 20자 이내로 입력해 주세요.", "name");
       result = { ...(profile?.id ? { id: profile.id } : {}), name,
         relation: showName ? radioValue("relation") : profile?.relation || "self",
-        birth: readJourneyBirth({ year: fields.get("year").value, month: fields.get("month").value, day: fields.get("day").value, birth_time: time.input.value,
-          gender: radioValue("gender"), calendar: radioValue("calendar"), time_unknown: unknown.checked, leap_month: leap.checked }) };
+        birth: readJourneyBirth({ year: fields.get("year").value, month: fields.get("month").value, day: fields.get("day").value,
+          birth_meridiem: radioValue("birth_meridiem"), birth_hour: hour.input.value, birth_minute: minute.input.value,
+          gender: radioValue("gender"), calendar: radioValue("calendar"), leap_month: leap.checked }) };
       setBusy(true); await onSubmit(result);
     } catch (value) {
       if (destroyed) return;
