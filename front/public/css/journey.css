@@ -212,9 +212,11 @@ body.journey-active {
 .j-self-symbol { display:inline-block; color:var(--j-accent); margin-bottom:8px; }
 .j-rhythm-figure { margin:0 0 12px; }
 .j-rhythm-figure figcaption { font-size:12px; font-weight:650; margin-bottom:8px; }
-.j-rhythm-plot { background:#fff7fa; border:1px solid #ecd2dc; border-radius:12px; }
+.j-rhythm-plot { display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:6px; padding:4px 0 0 6px; background:#fff7fa; border:1px solid #ecd2dc; border-radius:12px; }
 .j-rhythm-plot canvas { display:block; width:100%; height:auto; }
-.j-rhythm-axis { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:center; padding:0 2.8% 8px 10.6%; font-size:11px; }
+/* Center each tick on the grid lines at y = 12, 66 and 120 of 132. */
+.j-rhythm-scale { display:grid; grid-template-rows:2fr 7fr 2fr; align-items:center; text-align:right; font-size:.875rem; }
+.j-rhythm-axis { grid-column:2; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:center; padding:0 3.15% 8px 0; font-size:.875rem; }
 .j-rhythm-axis strong { color:var(--j-accent); text-align:center; }
 .j-rhythm-axis span:last-child { text-align:right; }
 .j-self-rhythms { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:8px 0 0; text-align:center; }
@@ -365,25 +367,98 @@ body.journey-active {
 .j-sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 @keyframes j-float { 0%,100% { transform:translateY(0) rotate(-2deg); } 50% { transform:translateY(-7px) rotate(1deg); } }
 @keyframes j-blink { 50% { opacity:.3; } }
+/* CR-064 · Mobile reading sizes, relative to the device's default font. */
+@media (max-width:759px) {
+  .j-app { word-break:keep-all; line-height:1.55; }
+  .j-app h1,.j-app h2,.j-app h3,.j-intro-copy,.j-subtitle,.jb-hint,.j-service-card>p { text-wrap:balance; }
+  .j-header .brand-en,.j-header-profile small,.j-service-label,.j-topic-number,
+  .j-self-rhythms .j-rhythm-period,.j-charge-options em,.j-message small,
+  .j-chat-form>button small { font-size:.8125rem; }
+
+  .j-header-profile strong,.j-eyebrow,.j-fine,.j-bottom-note,.j-speech,.j-intro-benefits,
+  .j-steps small,.jb-date-unit,.jb-hint,.jb-check,.j-profile-radio,.j-profile-select small,.j-profile-select em,
+  .j-pillar-grid span,.j-pillar-grid small,.j-element-title small,.j-element-heading>strong,
+  .j-element-action-label,.j-list-welcome .j-eyebrow,.j-section-heading>span,
+  .j-service-card-bottom,.j-rhythm-figure figcaption,.j-self-rhythms dt,.j-daily-advice small,
+  .j-paywall>small,.j-order-card small,.j-order-card p,.j-purchase-notes,.j-demo-payment,
+  .j-owned-badge,.j-saved-reading .result-period,.j-saved-reading .pillar-grid dt,
+  .j-saved-reading .result-values,.j-saved-reading .result-scores,
+  .j-chat-invitation .j-eyebrow,.j-chat-invitation>small,.j-library-card small,.j-library-card em,
+  .j-wallet-card>div,.j-charge-options strong small,.j-charge-options button>span,
+  .j-history li small,.j-chat-context small,.j-chat-cost,.j-chat-compose>.j-fine { font-size:.875rem; }
+
+  .j-muted,.j-auth-switch,.j-steps,.jb-error,.j-element-description,.j-list-welcome p:last-child,
+  .j-service-card>p,.j-soft-note p,.j-self-card summary,.j-product-options label,.j-paywall p,
+  .j-payment-methods label,.j-payment-total>div,.j-saved-reading .reading-details,
+  .j-chat-invitation p:last-child,.j-library-count,.j-empty p,.j-wallet-card>span,
+  .j-balance-warning,.j-history li strong,.j-history li>b,.j-complete-summary,
+  .j-thinking,.j-chat-empty-balance p,.j-toast { font-size:.9375rem; }
+
+  .j-header-title,.j-subtitle,.j-intro-copy,.jb-label,.jb-radio,.jb-input::placeholder,
+  .j-element-title,.j-element-overview,.j-chart-reading-sections p,.j-self-card details h3,
+  .j-locked-topics h2,.j-payment-total>div:last-child,.j-saved-reading .reading-text,
+  .j-saved-reading .reading-advice,.j-chat-context strong,.j-message p { font-size:1rem; }
+  .j-chat-form textarea::placeholder { font-size:.9375rem; }
+  .j-saved-reading .reading-section h4 { font-size:1.125rem; }
+
+  .j-nav button { font-size:.8125rem!important; }
+  .j-balance,.j-chat-context>button,.j-chat-cost button { font-size:.875rem!important; }
+  .j-text-button,.j-intro-login,.j-profile-tools button,.j-logout,.j-category-tabs button,
+  .j-question-chips button,.j-chat-form>button { font-size:.9375rem!important; }
+  .j-primary,.jb-submit,.j-outline,.j-social,.j-add-profile,.j-product-options input,
+  .j-product-options select,.jb-input,.j-chat-form textarea,.j-chat-empty-balance .j-primary { font-size:1rem!important; }
+
+  .j-header { padding:12px clamp(12px,4vw,24px); gap:8px; flex-wrap:wrap; }
+  .j-header-end { flex-wrap:wrap; justify-content:flex-end; }
+  .j-header-profile { min-width:max-content; padding-inline:8px; line-height:1.35; }
+  .j-header-profile span { max-width:7em; }
+  .j-header-title { flex:1 0 min-content; line-height:1.35; text-wrap:balance; }
+  .j-balance { white-space:nowrap; padding-inline:8px; }
+  .j-nav { grid-template-columns:1fr 1.8fr 1fr 1.25fr 1.1fr; padding-inline:6px; column-gap:2px; }
+  .j-nav button { min-width:0; white-space:normal; line-height:1.3; }
+  .j-nav button>span { width:min(44px,100%); }
+  .j-intro-benefits { gap:8px 14px; }
+  .jb-radio { gap:6px; padding-inline:6px; }
+  .jb-radio:has(input[name="relation"][value="friend"]) { flex-grow:1.45; }
+  .jb-date-part .jb-input,.jb-time-part .jb-input { padding-inline:10px 28px; }
+  .jb-date-unit { right:9px; }
+  .j-list-welcome>div { padding-right:38%; }
+  .j-list-mascot { width:44%; right:-3%; }
+  .j-list-welcome h1 { font-size:clamp(26px,8vw,34px); }
+  .j-category-tabs { flex-wrap:wrap; }
+  .j-category-tabs button { padding:8px 12px; }
+  .j-service-card-bottom { gap:4px; }
+  .j-service-card>p,.j-message p,.j-saved-reading .reading-text { line-height:1.75; }
+  .j-element-heading,.j-wallet-card>div,.j-chat-cost { flex-wrap:wrap; row-gap:4px; }
+  .j-chat-invitation { grid-template-columns:25% 1fr; padding:20px 14px; }
+  .j-chat-invitation img { width:100%; height:auto; }
+  .j-charge-options strong small { display:block; margin:0; }
+  .j-charge-section h2 { margin-bottom:30px; }
+  .j-charge-options em { top:0; transform:translate(-50%,-50%); width:max-content; max-width:100%; padding:3px 5px; white-space:normal; line-height:1.25; }
+  .j-chat-compose { padding:10px 14px calc(10px + env(safe-area-inset-bottom)); }
+  .j-chat-compose>.j-fine { line-height:1.45; }
+}
+@media (max-width:389px) {
+  .j-header:has(.j-header-profile) { padding-inline:10px; gap:5px; }
+  .j-header-end { gap:5px; }
+  .j-header-profile { padding-inline:6px; }
+  .j-header-profile span { max-width:5.75em; }
+  .j-header-title + .j-header-end .j-header-profile i { display:none; }
+  .j-balance { gap:4px; padding-inline:6px; }
+}
 @media (max-width:359px) {
-  .j-nav button { font-size:9px!important; }
   .jb-date-grid,.jb-time-grid,.jb-time-group > .jb-options { gap:8px; }
   .j-main { padding:22px 18px 30px; }
-  .j-header { padding:14px 14px; gap:8px; }
-  .j-header-profile { max-width:90px; padding-inline:7px; }
-  .j-balance { padding-inline:7px; }
   .j-mascot-welcome { height:260px; }
   .j-welcome-mascot { width:255px; height:255px; }
-  .j-speech { right:-5px; font-size:10px; }
+  .j-speech { right:-5px; }
   .j-service-grid { gap:8px; }
   .j-service-card { padding:15px 12px 12px; }
   .j-service-card h3 { font-size:16px; }
-  .j-list-mascot { width:135px; right:-8px; }
-  .j-list-welcome h1 { font-size:29px; }
-  .j-list-welcome p:last-child { max-width:150px; }
+  .j-panel,.j-self-card { padding:14px; }
+  .j-primary,.jb-submit { padding-inline:12px; gap:8px; }
   .j-charge-options strong { font-size:17px; }
   .j-profile-select { padding:17px 12px; gap:9px; }
-  .j-profile-select small { font-size:9px; }
 }
 @media (min-width:760px) {
   .j-app { max-width:800px; box-shadow:0 0 90px #6e454c10; }

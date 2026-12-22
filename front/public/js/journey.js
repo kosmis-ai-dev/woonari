@@ -38,7 +38,8 @@ const price = money(SINGLE_READING_PRICE);
 function biorhythmGraph(result) {
   const values = result.calculations[0].values;
   return '<figure class="j-rhythm-figure"><figcaption>오늘 기준 15일 흐름</figcaption>' +
-    '<div class="j-rhythm-plot"><canvas width="640" height="264" role="img" aria-label="일주일 전부터 일주일 뒤까지의 몸·감성·지성 바이오리듬. 중앙 세로선은 오늘입니다." data-rhythm-birth="' +
+    '<div class="j-rhythm-plot"><div class="j-rhythm-scale" aria-hidden="true"><span>+100</span><span>0</span><span>−100</span></div>' +
+    '<canvas width="572" height="264" role="img" aria-label="일주일 전부터 일주일 뒤까지의 몸·감성·지성 바이오리듬. 중앙 세로선은 오늘입니다." data-rhythm-birth="' +
     esc(result.saju.solar_birth) + '" data-rhythm-date="' + esc(result.period_start) + '">오늘 수치는 그래프 아래에 표시됩니다.</canvas>' +
     '<div class="j-rhythm-axis"><span>7일 전</span><strong>오늘</strong><span>7일 뒤</span></div></div>' +
     '<dl class="j-self-rhythms">' + RHYTHMS.map(({key,label,days,color}) =>
@@ -50,17 +51,12 @@ function drawBiorhythm(canvas) {
   const context = canvas.getContext('2d');
   if (!context) return;
   const series = mockBiorhythmTimeline(canvas.dataset.rhythmBirth, canvas.dataset.rhythmDate);
-  const left = 34, right = 311, top = 12, bottom = 120;
+  const left = 0, right = 277, top = 12, bottom = 120;
   const x = (index) => left + (right - left) * index / (series.length - 1);
   const y = (value) => top + (100 - value) / 200 * (bottom - top);
   context.scale(2, 2);
-  context.font = '11px sans-serif';
-  context.textAlign = 'right';
-  context.textBaseline = 'middle';
   context.lineCap = 'round';
   for (const value of [100, 0, -100]) {
-    context.fillStyle = '#694151';
-    context.fillText(value === 100 ? '+100' : String(value), left - 5, y(value));
     context.strokeStyle = value === 0 ? '#cba2b1' : '#e9d8de';
     context.beginPath();
     context.moveTo(left, y(value));
