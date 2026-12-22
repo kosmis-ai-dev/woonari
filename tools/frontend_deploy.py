@@ -1,4 +1,4 @@
-"""CR-027 / T-047: frontend-only deployment through the isolated AWS CLI."""
+"""CR-066 / T-105: publish main, upload static assets, invalidate CloudFront."""
 
 from __future__ import annotations
 
@@ -295,7 +295,8 @@ def build_artifacts():
         raise DeploymentError("프론트 빌드에 npm이 필요합니다.")
     subprocess.run([npm, "run", "build"], cwd=ROOT / "front", env=clean_env(), check=True)
     dist = ROOT / "front/dist"
-    files = sorted((p for p in dist.rglob("*") if p.is_file()), key=lambda p: (p.name == "index.html", str(p)))
+    files = sorted((p for p in dist.rglob("*") if p.is_file()),
+                   key=lambda p: (p.suffix == ".html", p.name == "index.html", str(p)))
     if dist.is_symlink() or not all((dist / name).is_file() for name in STATIC_DOCUMENTS):
         raise DeploymentError("프론트 빌드 결과가 올바르지 않습니다.")
     for path in dist.rglob("*"):
@@ -502,7 +503,8 @@ def wait_public_site(state):
     raise DeploymentError("DNS·HTTPS 확인 대기가 길어 상태를 보존했습니다. 같은 배포 명령으로 재개하세요.")
 
 
-def deploy():
+def provision_frontend():
+    """Original infrastructure setup. Never used for a frontend-only release."""
     state = read_state()
     ensure_zone(state)
     ensure_certificate(state)
@@ -514,6 +516,87 @@ def deploy():
     verify_site(state["distribution_domain"], state)
     publish_dns(state)
     wait_public_site(state)
+    return state
+
+
+def frontend_git(*args):
+    result = subprocess.run(
+        [str(ROOT / "woonari"), "git", *args], cwd=ROOT, env=clean_env(),
+        text=True, capture_output=True, timeout=180, check=False,
+    )
+    if result.returncode:
+        raise DeploymentError(f"전용 Git {args[0]} 실패. S3 업로드를 중단합니다.")
+    return result.stdout
+
+
+def push_frontend():
+    # Commit only reviewed files through the normal publication workflow.
+    # The source tree used by Vite is separate from the Git checkout.
+    if frontend_git("branch", "--show-current").strip() != "main" or frontend_git("status", "--porcelain"):
+        raise DeploymentError("전용 main 작업 사본에 검토한 변경을 먼저 커밋하세요.")
+    checkout = ROOT / ".publish/woonari"
+    tracked = set(frontend_git("ls-files", "-z", "--", "front").split("\0"))
+    public = ROOT / "front/public"
+    inputs = [ROOT / "front" / name for name in ("package.json", "package-lock.json", "vite.config.js")]
+    inputs.extend(p for p in public.rglob("*") if p.name != ".DS_Store" and (p.is_file() or p.is_symlink()))
+    if public.is_symlink() or not public.is_dir() or any(public.glob(".env*")):
+        raise DeploymentError("공개 프론트 입력 경로와 환경 설정을 확인하세요.")
+    paths = {p.relative_to(ROOT).as_posix() for p in inputs}
+    if any(name.startswith("front/public/") and name not in paths for name in tracked):
+        raise DeploymentError("프론트 삭제 내역을 전용 main에 먼저 반영하세요.")
+    for path in inputs:
+        name = path.relative_to(ROOT).as_posix()
+        copy = checkout / name
+        if (name not in tracked or path.is_symlink() or copy.is_symlink()
+                or not copy.is_file() or path.read_bytes() != copy.read_bytes()):
+            raise DeploymentError("프론트 빌드 입력과 전용 main 커밋이 다릅니다.")
+    frontend_git("push", "origin", "main")
+    print("Git main 반영 완료", flush=True)
+
+
+def invalidate_frontend(state):
+    distribution = state["distribution_id"]
+    result = aws("cloudfront", "create-invalidation", "--distribution-id", distribution, "--paths", "/*")
+    request = result.get("Invalidation", {})
+    identifier = request.get("Id")
+    if not identifier or request.get("Status") not in {"InProgress", "Completed"}:
+        raise DeploymentError("CloudFront 무효화 응답을 확인할 수 없습니다.")
+    state["invalidation_id"] = identifier
+    state["invalidation_status"] = request["Status"]
+    save(state)
+    deadline = time.monotonic() + 300
+    while request["Status"] == "InProgress":
+        if time.monotonic() >= deadline:
+            raise DeploymentError("CloudFront 무효화가 진행 중입니다. 요청 ID를 배포 기록에 보존했습니다.")
+        time.sleep(5)
+        result = aws("cloudfront", "get-invalidation", "--distribution-id", distribution, "--id", identifier)
+        request = result.get("Invalidation", {})
+        if request.get("Id") != identifier or request.get("Status") not in {"InProgress", "Completed"}:
+            raise DeploymentError("CloudFront 무효화 상태가 요청과 일치하지 않습니다.")
+    state["invalidation_status"] = "Completed"
+    state["invalidated_at_utc"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    save(state)
+    print("CloudFront /* 무효화 완료", flush=True)
+
+
+def deploy():
+    state = read_state()
+    account = state["account_id"]
+    distribution = state.get("distribution_id")
+    if (state.get("bucket") != bucket_name(account, REGION)
+            or not isinstance(distribution, str) or not re.fullmatch(r"[A-Z0-9]{6,32}", distribution)
+            or state.get("distribution_arn") != f"arn:aws:cloudfront::{account}:distribution/{distribution}"):
+        raise DeploymentError("기존 운아리 S3·CloudFront 배포 기록을 확인하세요.")
+    push_frontend()
+    configuration_file("frontend-before-release.json", state)
+    # The prior public check and invalidation do not describe this upload.
+    state["public_verified"] = False
+    for key in ("verified_at_utc", "invalidation_id", "invalidated_at_utc"):
+        state.pop(key, None)
+    state["invalidation_status"] = "NotRequested"
+    save(state)
+    upload_artifacts(state)
+    invalidate_frontend(state)
     return state
 
 

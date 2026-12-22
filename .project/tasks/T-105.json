@@ -1,0 +1,42 @@
+{
+  "id": "T-105",
+  "title": "프론트 단독 배포를 Git 반영·S3 업로드·CloudFront 무효화로 한정",
+  "stage": "SM",
+  "status": "done",
+  "features": [
+    "F14"
+  ],
+  "dependsOn": [
+    "T-104"
+  ],
+  "changes": [
+    "CR-066"
+  ],
+  "description": "기존 프론트 단독 배포에서 전용 Git main 반영 후 정적 결과만 기존 S3에 올리고 해당 CloudFront의 캐시를 무효화한다. 인프라 설정과 공개 전체 검증은 반복하지 않는다.",
+  "acceptance": [
+    "전용 Git main 반영 성공 후 기존 S3에 정적 파일을 올리고 CloudFront 캐시 무효화",
+    "기존 리소스가 없거나 앞 단계가 실패하면 후속 작업 중단",
+    "공식 실행 규칙과 문서 갱신 및 모의 검증"
+  ],
+  "tests": [
+    "tools/test_frontend_deploy.py",
+    "tools/test_frontend_deployment_config.py",
+    "모의 배포와 실제 원격 쓰기 분리 확인"
+  ],
+  "createdAt": "2026-12-23",
+  "updatedAt": "2026-12-23",
+  "history": [
+    {
+      "date": "2026-12-23",
+      "by": "ai",
+      "change": "CR-066",
+      "text": "착수"
+    },
+    {
+      "date": "2026-12-23",
+      "by": "ai",
+      "change": "CR-066",
+      "text": "T-105 완료. 전용 main 반영·기존 S3 업로드·CloudFront 무효화 순서와 실패 시 중단을 구현했다. 배포 및 게시 도구 352개 검사와 Ruff가 통과했다. 실제 Vite 빌드 파일 10개로 모의 배포 순서를 검증했다. 원격 push·실제 AWS 배포는 수행하지 않았다."
+    }
+  ]
+}

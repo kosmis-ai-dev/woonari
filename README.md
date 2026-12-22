@@ -28,8 +28,9 @@ Python 3.11 이상과 프로젝트 보드용 Node가 필요합니다. 준비된 
 `npm ci` 후 `npm run dev`로 실행하고, `npm run build`의 `dist/` 결과를 배포합니다.
 마스코트는 `front/public/images/mascot.png`에서 빌드 자산으로 가져와 배포 파일에도 포함합니다.
 
-실제 S3·CloudFront·HTTPS 도메인 배포는 `./woonari front deploy`, 저장된 배포 상태는
-`./woonari front status`로 확인합니다. [프론트 배포 안내](docs/frontend-deployment.md)를 따릅니다.
+프론트 단독 배포는 전용 main에 변경을 커밋한 뒤 `./woonari front deploy`로 진행합니다.
+Git 반영 → 기존 S3 업로드 → 기존 CloudFront 캐시 무효화 순서입니다.
+저장된 상태는 `./woonari front status`로 확인합니다. [프론트 배포 안내](docs/frontend-deployment.md)를 따릅니다.
 
 공개 프론트: [woonari.com](https://woonari.com), [www.woonari.com](https://www.woonari.com).
 

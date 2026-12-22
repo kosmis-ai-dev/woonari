@@ -1,4 +1,22 @@
-# 프론트 정적 배포 · CR-065 / T-104
+# 프론트 단독 배포 · CR-066 / T-105
+
+## 현재 절차
+
+프론트 단독 배포 요청을 받으면 다음 세 단계만 수행합니다.
+
+1. **Git 반영** — 검토한 변경과 보드 기록을 전용 게시 사본의 main에 함께 커밋합니다.
+   저장소 루트에서 `./woonari front deploy`를 한 번 실행하면 깨끗한 main과 프론트 입력 파일의
+   일치를 확인하고 전용 `./woonari git push origin main`을 실행합니다.
+2. **S3 업로드** — Git 반영에 성공하면 기본 모의 모드로 빌드한 `front/dist/`만
+   기존 비공개 버킷에 올립니다. 해시 자산 다음에 HTML을 올리고 이전 파일과 버전을 보존합니다.
+3. **CloudFront 캐시 무효화** — 업로드가 모두 끝나면 기존 프론트 배포에 `/*` 무효화를
+   한 번 요청하고 해당 요청의 상태가 `Completed`가 되는지 확인합니다.
+
+기존 배포 기록이 없거나 대상이 맞지 않으면 중단합니다. 단독 배포에서는 인증서, DNS,
+버킷 정책, OAC, 배포 구성과 API를 변경하지 않습니다. 별도의 전체 테스트나 공개 화면
+점검은 실행하지 않습니다. 각 단계가 실패하면 다음 단계는 실행하지 않습니다.
+
+## 이전 배포 기록
 
 CR-065(2026-12-23)는 CR-064의 모바일 글자 크기와 줄바꿈을 기존 두 도메인에 반영했습니다.
 공개 모의 화면에서 320px 인트로의 본문과 주요 버튼 16px, 운세 목록 하단 메뉴 13px,
@@ -73,18 +91,7 @@ S3 웹사이트 endpoint는 사용하지 않습니다. OAC는 일반 S3 origin�
 CloudFront 배포에 한정한 bucket policy로 객체 읽기를 허용합니다.
 [AWS OAC 안내](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/private-content-restricting-access-to-s3.html)
 
-## 빌드와 재배포
-
-프로젝트 루트에서 다음 순서로 실행합니다.
-
-```sh
-cd front
-npm ci
-npm run build
-cd ..
-./woonari front deploy
-./woonari front status
-```
+## 업로드 대상과 순서
 
 마스코트 원본은 `front/public/images/mascot.png`입니다. Vite가 만든
 `dist/assets/mascot-*.png`와 JS·CSS를 포함해 빌드 결과만 업로드합니다.
@@ -100,9 +107,13 @@ CloudFront의 최소 TTL은 `0`으로 두어 HTML의 `no-cache`·`no-store` 지�
 
 ## 상태 확인과 장애 대응
 
-`./woonari front status`로 저장된 연결 정보를 기준으로 상태를 확인합니다.
-배포 완료 판단에는 ACM 발급, CloudFront 적용 완료, DNS 반영과 실제 HTTPS 응답을
-함께 확인합니다. 루트 HTML뿐 아니라 JS·CSS·마스코트 이미지도 정상 응답해야 합니다.
+`./woonari front status`는 저장된 마지막 상태를 표시합니다. `invalidation_id`와
+`invalidation_status`에서 요청과 완료 여부를 확인합니다. 완료 확인이 5분을 넘으면
+요청 ID를 유지합니다. 이때 새 요청을 만들기 전에 기존 요청의 상태를 확인합니다.
+`public_verified`는 별도 공개 검증 여부를 나타내므로 단독 배포에서는 false입니다.
+직전 상태 사본은 전용 배포 디렉터리의 `frontend-before-release.json`에 보존합니다.
+
+## 인프라 신규 구성·복구 참고 사항
 
 새 도메인을 연결하기 전의 “주소 없음” 응답이 운영체제에 캐시된 경우, 배포 검증은
 확인된 권한 DNS 서버를 직접 조회하고 해당 주소로 TLS 인증서를 검증합니다.

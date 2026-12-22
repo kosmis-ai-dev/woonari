@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import frontend_deploy as deploy
 import httpx
+import project_context
 import pytest
 
 ACCOUNT = "111122223333"
@@ -24,6 +25,7 @@ def private_project(tmp_path, monkeypatch):
     state = tmp_path / ".local/woonari"
     directory = state / "deploy"
     directory.mkdir(parents=True, mode=0o700)
+    monkeypatch.setattr(project_context, "ROOT", tmp_path)
     monkeypatch.setattr(deploy, "ROOT", tmp_path)
     monkeypatch.setattr(deploy, "STATE", state)
     monkeypatch.setattr(deploy, "DIRECTORY", directory)
@@ -58,6 +60,106 @@ def state_value():
 def write_state(value):
     deploy.STATE_FILE.write_text(json.dumps(value))
     deploy.STATE_FILE.chmod(0o600)
+
+
+def release_state():
+    return state_value() | {
+        "bucket": deploy.bucket_name(ACCOUNT, deploy.REGION),
+        "distribution_id": "E123456789",
+        "distribution_arn": f"arn:aws:cloudfront::{ACCOUNT}:distribution/E123456789",
+        "public_verified": True, "verified_at_utc": "previous",
+        "invalidation_id": "OLD", "invalidation_status": "Completed", "invalidated_at_utc": "previous",
+    }
+
+
+@pytest.mark.parametrize("override", [
+    {"bucket": "another-bucket"}, {"distribution_id": "E999999999"},
+    {"distribution_arn": "arn:aws:cloudfront::000000000000:distribution/E123456789"},
+])
+def test_release_requires_existing_targets_before_push(override):
+    with pytest.raises(deploy.DeploymentError):
+        deploy.deploy()
+    write_state(release_state() | override)
+    with pytest.raises(deploy.DeploymentError):
+        deploy.deploy()
+
+
+@pytest.mark.parametrize("problem", ["branch", "dirty", "changed", "deleted", "new", "push", None])
+def test_release_pushes_only_matching_committed_main(private_project, monkeypatch, problem):
+    files = ["front/package.json", "front/package-lock.json", "front/vite.config.js", "front/public/index.html"]
+    for name in files:
+        for base in (private_project, private_project / ".publish/woonari"):
+            path = base / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("committed")
+    if problem == "changed":
+        (private_project / files[-1]).write_text("modified")
+    if problem == "deleted":
+        files.append("front/public/removed.js")
+    if problem == "new":
+        (private_project / "front/public/new.js").write_text("untracked")
+    calls = []
+
+    def run(command, **kwargs):
+        assert command[:2] == [str(private_project / "woonari"), "git"]
+        assert kwargs["env"] == deploy.clean_env()
+        calls.append(command[2:])
+        stdout = {
+            "branch": "other" if problem == "branch" else "main\n",
+            "status": "dirty" if problem == "dirty" else "",
+            "ls-files": "\0".join(files) + "\0", "push": "",
+        }[command[2]]
+        return SimpleNamespace(returncode=int(command[2] == "push" and problem == "push"), stdout=stdout)
+
+    monkeypatch.setattr(deploy.subprocess, "run", run)
+    if problem:
+        write_state(release_state())
+        with pytest.raises(deploy.DeploymentError):
+            deploy.deploy()
+        assert deploy.read_state() == release_state()
+    else:
+        deploy.push_frontend()
+    assert (["push", "origin", "main"] in calls) == (problem in {"push", None})
+
+
+@pytest.mark.parametrize("failure", [None, "put-object", "create-invalidation", "get-invalidation"])
+def test_front_only_release_order_and_stop_on_error(private_project, monkeypatch, failure):
+    write_state(release_state())
+    mock_build(monkeypatch, private_project)
+    calls = []
+    monkeypatch.setattr(deploy, "push_frontend", lambda: calls.append("push"))
+    monkeypatch.setattr(deploy.time, "sleep", lambda _: None)
+
+    def aws(service, operation, *args):
+        if service == "s3api" and operation == "put-object":
+            calls.append(args[args.index("--key") + 1])
+        else:
+            assert service == "cloudfront"
+            assert operation in ("create-invalidation", "get-invalidation")
+            assert args[:2] == ("--distribution-id", "E123456789")
+            assert args[2:] == (("--paths", "/*") if operation == "create-invalidation" else ("--id", "I123"))
+            calls.append(operation)
+        if operation == failure:
+            raise deploy.DeploymentError("fixture failure")
+        status = "InProgress" if operation == "create-invalidation" else "Completed"
+        return {"Invalidation": {"Id": "I123", "Status": status}}
+
+    monkeypatch.setattr(deploy, "aws", aws)
+    if failure:
+        with pytest.raises(deploy.DeploymentError, match="fixture failure"):
+            deploy.deploy()
+    else:
+        deploy.deploy()
+    expected = ["push", "assets/main-unit.js", "assets/mascot-unit.png", "my-saju.html", "index.html",
+                "create-invalidation", "get-invalidation"]
+    assert calls == expected[:{"put-object": 2, "create-invalidation": 6}.get(failure)]
+    state = deploy.read_state()
+    assert not state["public_verified"] and "verified_at_utc" not in state
+    assert ("invalidated_at_utc" in state) == (failure is None)
+    assert state["invalidation_status"] == (
+        "Completed" if not failure else "InProgress" if failure == "get-invalidation" else "NotRequested"
+    )
+    assert json.loads((deploy.DIRECTORY / "frontend-before-release.json").read_text()) == release_state()
 
 
 def mock_build(monkeypatch, root, *, files=None):

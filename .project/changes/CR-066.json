@@ -1,0 +1,36 @@
+{
+  "id": "CR-066",
+  "title": "프론트 단독 배포를 Git 반영·S3 업로드·CloudFront 무효화로 한정",
+  "request": "앞으로 프론트만 배포할때는 깃에 반영하고 s3에 업로드하고 cf 무효화 이렇게 3가지 프로세스만 진행해줘",
+  "summary": "기존 프론트 단독 배포에서 전용 Git main 반영 후 정적 결과만 기존 S3에 올리고 해당 CloudFront의 캐시를 무효화한다. 인프라 설정과 공개 전체 검증은 반복하지 않는다.",
+  "status": "done",
+  "impact": {
+    "features": [
+      "F14"
+    ],
+    "verifyFeatures": [],
+    "tasksAdded": [
+      "T-105"
+    ],
+    "tasksReworked": [],
+    "tasksUpdated": [],
+    "tasksVerify": [],
+    "planChanged": false
+  },
+  "createdAt": "2026-12-23",
+  "updatedAt": "2026-12-23",
+  "history": [
+    {
+      "date": "2026-12-23",
+      "by": "ai",
+      "change": "CR-066",
+      "text": "프론트 단독 배포 절차 변경 접수 및 착수. 실제 배포 제외."
+    },
+    {
+      "date": "2026-12-23",
+      "by": "ai",
+      "change": "CR-066",
+      "text": "T-105 완료. 전용 main 반영·기존 S3 업로드·CloudFront 무효화 순서와 실패 시 중단을 구현했다. 배포 및 게시 도구 352개 검사와 Ruff가 통과했다. 실제 Vite 빌드 파일 10개로 모의 배포 순서를 검증했다. 원격 push·실제 AWS 배포는 수행하지 않았다."
+    }
+  ]
+}
