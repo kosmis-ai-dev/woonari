@@ -191,27 +191,28 @@ body.journey-active {
 .j-icon { display:block; width:1em; height:1em; flex:none; pointer-events:none; }
 .j-service-icon { display:grid; place-items:center; flex:none; width:34px; height:34px; border:1px solid #b99a7d; border-radius:50%; background:#fff7f8b3; color:var(--j-plum); font-size:20px; }
 .j-service-card {
+  --card-tint:#ffcddd; --card-accent:#992750;
   display:grid; grid-template-columns:minmax(0,1fr) min(37%,148px); column-gap:10px;
   align-items:center; padding:18px 20px 14px; text-align:left;
-  border:1px solid #49283a1f; border-radius:13px; box-shadow:0 4px 14px #49283a21;
-  background:var(--j-gradient); color:#fff;
+  border:1px solid #49283a1f; border-radius:13px; box-shadow:var(--j-shadow);
+  background:linear-gradient(115deg,#ffffffbd,#ffffff00) var(--card-tint); color:var(--card-accent);
 }
 /* Service IDs keep the palettes stable across filters and saved readings. */
-.j-service-card[data-service="yearly"] { background:linear-gradient(135deg,#30305c,#53539a); }
-.j-service-card[data-service="lifetime"] { background:linear-gradient(135deg,#134e51,#226d70); }
-.j-service-card[data-service="wealth"] { background:linear-gradient(135deg,#71411c,#955d26); }
-.j-service-card[data-service="studentluck"] { background:linear-gradient(135deg,#25456c,#326997); }
-.j-service-card[data-service="meetluck"] { background:linear-gradient(135deg,#963b34,#b4474a); }
-.j-service-card[data-service="sweetluck"] { background:linear-gradient(135deg,#60366d,#865690); }
-.j-service-card[data-service="love"] { background:linear-gradient(135deg,#722840,#983956); }
-.j-service-card[data-service="ddiluck"] { background:linear-gradient(135deg,#18384c,#275d72); }
-.j-service-card[data-service="ourgrowthluck"] { background:linear-gradient(135deg,#354d37,#586f46); }
-.j-service-card[data-service="humanorganizationmanagement"] { background:linear-gradient(135deg,#593945,#875453); }
-.j-service-label { font-size:.8125rem; letter-spacing:.04em; font-weight:600; color:#fff4dc; }
-.j-service-card h3 { color:#fff; margin:6px 0 2px; font-family:var(--j-heading); font-size:1.375rem; line-height:1.55; letter-spacing:-.7px; }
-.j-service-card>p { font-size:.9375rem; line-height:1.75; color:#fff0f5; margin-bottom:14px; }
-.j-card-art { grid-area:1 / 2 / 4 / 3; width:100%; height:auto; max-height:112px; color:#ffe4b3; pointer-events:none; margin-bottom:12px; }
-.j-service-card-bottom { grid-column:1/-1; display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:.875rem; border-top:1px solid #ffffff52; padding-top:12px; font-weight:600; }
+.j-service-card[data-service="yearly"] { --card-tint:#d8dbff; --card-accent:#494882; }
+.j-service-card[data-service="lifetime"] { --card-tint:#bfe8de; --card-accent:#1e615e; }
+.j-service-card[data-service="wealth"] { --card-tint:#ffdfac; --card-accent:#80511b; }
+.j-service-card[data-service="studentluck"] { --card-tint:#c4e2fc; --card-accent:#305b85; }
+.j-service-card[data-service="meetluck"] { --card-tint:#ffcfbd; --card-accent:#933e37; }
+.j-service-card[data-service="sweetluck"] { --card-tint:#e9cef4; --card-accent:#72437e; }
+.j-service-card[data-service="love"] { --card-tint:#edc9df; --card-accent:#882e58; }
+.j-service-card[data-service="ddiluck"] { --card-tint:#bde6ed; --card-accent:#21596a; }
+.j-service-card[data-service="ourgrowthluck"] { --card-tint:#dae9bd; --card-accent:#415e2f; }
+.j-service-card[data-service="humanorganizationmanagement"] { --card-tint:#ead0c6; --card-accent:#74483d; }
+.j-service-label { font-size:.8125rem; letter-spacing:.04em; font-weight:600; }
+.j-service-card h3 { color:var(--j-ink); margin:6px 0 2px; font-family:var(--j-heading); font-size:1.375rem; line-height:1.55; letter-spacing:-.7px; }
+.j-service-card>p { font-size:.9375rem; line-height:1.75; color:var(--j-muted); margin-bottom:14px; }
+.j-card-art { grid-area:1 / 2 / 4 / 3; width:100%; height:auto; max-height:112px; color:var(--j-champagne); pointer-events:none; margin-bottom:12px; }
+.j-service-card-bottom { grid-column:1/-1; display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:.875rem; border-top:1px solid #49283a26; padding-top:12px; font-weight:600; }
 .j-service-card-bottom .j-forward { font-size:20px; }
 .j-soft-note { display:flex; align-items:center; padding:7px 0; gap:14px; border-top:1px solid var(--j-line); }
 .j-soft-note img { width:75px; height:75px; object-fit:contain; }
