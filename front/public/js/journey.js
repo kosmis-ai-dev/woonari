@@ -15,6 +15,7 @@ const timeText = (birth) => birth?.time_unknown ? '태어난 시간 모름' : St
 const birthText = (birth) => dateText(birth) + ' · ' + (birth?.calendar === 'lunar' ? '음력' : '양력') + ' · ' + timeText(birth);
 // Paths are drawn in the same 24-unit grid so icons do not depend on device glyphs.
 const ICON_PATHS = {
+  forward: 'M4 12H20M13 5L20 12L13 19',
   fortunes: 'M12 2C13 9 15 11 22 12C15 13 13 15 12 22C11 15 9 13 2 12C9 11 11 9 12 2ZM19 2V6M17 4H21',
   'about-me': 'M16 8A4 4 0 1 1 8 8A4 4 0 1 1 16 8ZM4 21C4 12 20 12 20 21',
   library: 'M12 6Q8 3 2 4V19Q8 18 12 21Q16 18 22 19V4Q16 3 12 6V21',
@@ -59,7 +60,16 @@ const RHYTHMS = [
   { key: 'emotional', label: '감성', days: 28, color: '#176d70', dash: [6, 3] },
   { key: 'intellectual', label: '지성', days: 33, color: '#6952a5', dash: [2, 3] },
 ];
-const arrow = '<span aria-hidden="true">↗</span>';
+const arrow = '<span class="j-forward" aria-hidden="true">' + iconFor('forward') + '</span>';
+const sunrise = `<svg class="j-sunrise" viewBox="0 0 168 124" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round">
+  <path d="M24 78a60 60 0 0 1 120 0" stroke-opacity=".46"/>
+  <path d="M36 78a48 48 0 0 1 96 0" stroke-width="11" stroke-dasharray="1 5.28" stroke-linecap="butt" stroke-opacity=".8"/>
+  <path d="M47 78a37 37 0 0 1 74 0Z" fill="currentColor" fill-opacity=".12"/>
+  <path d="M55 78a29 29 0 0 1 58 0Z" fill="currentColor" fill-opacity=".93"/>
+  <path d="M18 78H150M33 85H110M118 85H140M51 92H73M81 92H124M67 99H108M78 106H96" stroke-width="1.4"/>
+  <path d="M4 65H43M14 59H31M123 54H160M139 48H154" stroke-opacity=".78"/>
+  <path d="M84 8Q85 17 92 18Q85 19 84 28Q83 19 76 18Q83 17 84 8ZM38 22Q39 28 44 29Q39 30 38 36Q37 30 32 29Q37 28 38 22ZM137 22L139 26L143 28L139 30L137 34L135 30L131 28L135 26Z" fill="currentColor" stroke="none"/>
+</svg>`;
 const price = money(SINGLE_READING_PRICE);
 
 function biorhythmGraph(result) {
@@ -178,7 +188,7 @@ export function mountJourney({ container, store = createJourneyStore(), initialS
       '<circle cx="140" cy="140" r="128" opacity=".5"/><circle cx="140" cy="140" r="119" opacity=".45" stroke-dasharray="1 5.23" stroke-width="3"/>' +
       '<path fill="currentColor" d="M29 64Q30 75 39 76Q30 77 29 88Q28 77 19 76Q28 75 29 64ZM251 191Q252 203 261 204Q252 205 251 217Q250 205 241 204Q250 203 251 191Z"/>' +
       '</svg>';
-    return frame(state, '<section class="j-intro"><div class="j-mascot-welcome">' + orbit + thumbnail('j-welcome-mascot', '반갑게 맞이하는 운아리') + '<div class="j-speech">어서 와! 오늘의 운세를 볼까?</div></div><p class="j-eyebrow">나의 오늘을 읽는 시간, 운아리</p><h1>오늘의 운세부터,<br>내 사주 이야기까지.</h1><p class="j-intro-copy">오늘은 어떤 흐름이 기다리고 있을까?<br>사주로 알아보는 나의 운세를 만나봐.</p><button class="j-primary j-wide" data-go="signup">가입하고 내 운세 보기 ' + arrow + '</button><button class="j-intro-login" data-go="login">이미 운아리와 만났다면 <strong>로그인</strong></button><div class="j-intro-benefits"><span>✦ 오늘부터 평생까지의 운세</span><span>♡ 사랑과 인연의 이야기</span></div></section><p class="j-bottom-note">나의 운세를 살펴보고, 오늘의 한 걸음을 준비해 봐.</p>', {className:'j-app-intro'});
+    return frame(state, '<section class="j-intro"><div class="j-mascot-welcome">' + orbit + thumbnail('j-welcome-mascot', '반갑게 맞이하는 운아리') + '<div class="j-speech">어서 와! 오늘의 운세를 볼까?</div></div><p class="j-eyebrow">나의 오늘을 읽는 시간, 운아리</p><h1>오늘의 운세부터,<br>내 사주 이야기까지.</h1><p class="j-intro-copy">오늘은 어떤 흐름이 기다리고 있을까?<br>사주로 알아보는 나의 운세를 만나봐.</p><button class="j-primary j-wide" data-go="signup">가입하고 내 운세 보기 ' + arrow + '</button><button class="j-intro-login" data-go="login">이미 운아리와 만났다면 <strong>로그인</strong></button><div class="j-intro-benefits"><span>' + iconFor('fortunes') + '오늘부터 평생까지의 운세</span><span>' + iconFor('sweetluck') + '사랑과 인연의 이야기</span></div></section><p class="j-bottom-note">나의 운세를 살펴보고, 오늘의 한 걸음을 준비해 봐.</p>', {className:'j-app-intro'});
   }
   function authScreen(state, signup) {
     return frame(state, '<section class="j-auth-screen"><div class="j-small-mascot">' + thumbnail('', '운아리') + '</div><p class="j-eyebrow">' + (signup ? '운아리와 첫 만남' : '다시 만나서 반가워') + '</p><h1>' + (signup ? '너의 이야기가<br>궁금해.' : '우리, 지난 이야기부터<br>이어가 볼까?') + '</h1><p class="j-subtitle">' + (signup ? '간편하게 가입하고 사주를 알려줘.<br>너에게 꼭 맞는 이야기를 함께 찾아볼게.' : '로그인하고 오늘 살펴볼 사주를 골라줘.<br>보관함의 운세와 대화도 이어서 볼 수 있어.') + '</p><div class="j-social-list"><button class="j-social j-social-naver" data-auth="naver" data-mode="' + (signup ? 'signup' : 'login') + '"><b>N</b>네이버로 ' + (signup ? '시작하기' : '로그인') + '</button><button class="j-social j-social-kakao" data-auth="kakao" data-mode="' + (signup ? 'signup' : 'login') + '"><b>●</b>카카오로 ' + (signup ? '시작하기' : '로그인') + '</button><button class="j-social j-social-google" data-auth="google" data-mode="' + (signup ? 'signup' : 'login') + '"><b>G</b>구글로 ' + (signup ? '시작하기' : '로그인') + '</button></div><p class="j-auth-switch">' + (signup ? '이미 가입했나요? <button data-go="login">로그인</button>' : '처음 방문했나요? <button data-go="signup">가입하기</button>') + '</p><p class="j-fine">지금은 화면 체험용 간편가입입니다.<br>실제 계정을 생성하거나 외부 서비스에 연결하지 않아요.</p></section>', {back:'intro',title:signup ? '가입하기' : '로그인'});
@@ -246,7 +256,7 @@ export function mountJourney({ container, store = createJourneyStore(), initialS
       return '<li class="j-element-detail' + (isSelected ? ' j-element-interactive' : '') + '" style="--element-color:' + color + '">' +
         (isSelected ? '<button class="j-element-action" ' + readingAction(key) + ' aria-label="' + key + '(' + name +
           ') 개인 풀이 보기" aria-describedby="' + descriptionId + '">' + content +
-          '<span class="j-element-action-label">내 사주에서 보기 <span aria-hidden="true">↗</span></span></button>' : content) + '</li>';
+          '<span class="j-element-action-label">내 사주에서 보기 ' + arrow + '</span></button>' : content) + '</li>';
     }).join('');
     const unknown = profile.birth.time_unknown ? ' 태어난 시각을 몰라 시 기둥은 비워뒀어요.' : '';
     return frame(state, '<div class="j-page-heading"><h1>' + esc(profile.name) + '의 사주</h1><p class="j-subtitle">' +
@@ -274,10 +284,23 @@ export function mountJourney({ container, store = createJourneyStore(), initialS
     }).join('');
     return frame(state, '<div class="j-page-heading"><h1>나를 알아보기</h1></div><div class="j-self-list">' + cards + '</div><p class="j-fine">선택한 사주로 확인하는 화면 체험용 풀이입니다.</p>', {active:'about-me'});
   }
+  function serviceCard(service, group) {
+    const free = service.id === 'daily';
+    const owned = !free && ownedFor(service.id);
+    const label = free ? '매일 무료' : owned ? '구매한 운세' : group.title;
+    const action = free ? '오늘 운세 보기' : owned ? '바로 읽기' : price + '원 · 단품';
+    const symbol = free ? sunrise : '<span class="j-service-icon" aria-hidden="true">' + iconFor(service.id) + '</span>';
+    return '<button class="j-service-card j-service-' + group.id + (free ? ' j-service-featured' : '') +
+      '" data-go="fortune?service=' + service.id + '"><span class="j-service-meta">' + symbol +
+      '<span class="j-service-label">' + label + '</span></span><h3>' + service.name + '</h3><p>' + service.blurb +
+      '</p><span class="j-service-card-bottom">' + action + arrow + '</span></button>';
+  }
   function fortunesScreen(state) {
     const fortuneGroups = SERVICE_GROUPS.filter((item) => item.id !== 'self');
     const groups = category === 'all' ? fortuneGroups : fortuneGroups.filter((item) => item.id === category);
-    return frame(state, '<section class="j-list-welcome"><div><p class="j-eyebrow">오늘도 네 곁에, 운아리</p><h1>어떤 이야기가<br>궁금해?</h1><p>작은 힌트가 오늘의 마음을 가볍게.</p></div>' + thumbnail('j-list-mascot') + '</section>' + '<div class="j-category-tabs" role="group" aria-label="운세 분야">' + [['all','전체'],...fortuneGroups.map((item) => [item.id,item.title])].map(([id,name]) => '<button data-category="' + id + '" class="' + (category === id ? 'is-active' : '') + '" aria-pressed="' + String(category === id) + '">' + name + '</button>').join('') + '</div>' + groups.map((group) => '<section class="j-service-group"><div class="j-section-heading"><h2>' + group.title + '</h2><span>' + group.items.length + '가지 이야기</span></div><div class="j-service-grid">' + group.items.map((service) => { const free = service.id === 'daily'; const owned = !free && ownedFor(service.id); return '<button class="j-service-card j-service-' + group.id + (service.id === 'daily' ? ' j-service-featured' : '') + '" data-go="fortune?service=' + service.id + '"><span class="j-service-icon" aria-hidden="true">' + iconFor(service.id) + '</span><span class="j-service-label">' + (free ? '매일 무료' : owned ? '구매한 운세' : group.title) + '</span><h3>' + service.name + '</h3><p>' + service.blurb + '</p><span class="j-service-card-bottom">' + (free ? '오늘 운세 보기' : owned ? '바로 읽기' : price + '원 · 단품') + '<b aria-hidden="true">↗</b></span></button>'; }).join('') + '</div></section>').join('') + '<div class="j-soft-note">' + thumbnail() + '<p>마음에 남는 운세는 보관함에.<br>궁금한 이야기는 나와 더 나눠봐.</p></div>', {active:'fortunes'});
+    return frame(state, '<section class="j-list-welcome"><div><p class="j-eyebrow">오늘도 네 곁에, 운아리</p><h1>어떤 이야기가<br>궁금해?</h1><p>작은 힌트가 오늘의 마음을 가볍게.</p></div>' + thumbnail('j-list-mascot') + '</section>' + '<div class="j-category-tabs" role="group" aria-label="운세 분야">' + [['all','전체'],...fortuneGroups.map((item) => [item.id,item.title])].map(([id,name]) => '<button data-category="' + id + '" class="' + (category === id ? 'is-active' : '') + '" aria-pressed="' + String(category === id) + '">' + name + '</button>').join('') + '</div>' +
+      groups.map((group) => '<section class="j-service-group"><div class="j-section-heading"><h2>' + group.title + '</h2><span>' + group.items.length + '가지 이야기</span></div><div class="j-service-grid">' + group.items.map((service) => serviceCard(service, group)).join('') + '</div></section>').join('') +
+      '<div class="j-soft-note">' + thumbnail() + '<p>마음에 남는 운세는 보관함에.<br>궁금한 이야기는 나와 더 나눠봐.</p></div>', {active:'fortunes'});
   }
   function optionsFrom(q) {
     const options = {};
@@ -347,7 +370,7 @@ export function mountJourney({ container, store = createJourneyStore(), initialS
       return '<button class="j-library-card" data-go="reading?id=' + encodeURIComponent(reading.id) +
         '"><span class="j-library-icon" aria-hidden="true">' + icon + '</span><span><small>' + esc(reading.profileName) +
         ' · ' + esc(readingLabel(reading)) + '</small><h2>' + esc(reading.serviceName) + '</h2><em>' + access +
-        ' · 언제든 다시 보기</em></span><b aria-hidden="true">↗</b></button>';
+        ' · 언제든 다시 보기</em></span>' + arrow + '</button>';
     }).join('');
     return frame(state, '<div class="j-page-heading"><h1>운세 보관함</h1><p class="j-subtitle">저장된 운세와 사주 풀이는 언제든 다시 읽을 수 있어.</p></div>' +
       '<div class="j-library-count">보관한 풀이 <strong>' + readings.length + '</strong></div>' +

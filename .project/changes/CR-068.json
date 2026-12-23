@@ -1,0 +1,38 @@
+{
+  "id": "CR-068",
+  "title": "운세 카드 정렬과 버튼·메뉴 피드백 보완",
+  "request": "좋아 조금만더 신경 써줘",
+  "summary": "기존 색감과 글자 크기를 유지하면서 오늘의 운세와 다른 운세의 배치, 아이콘, 누름·선택 표시를 다듬는다.",
+  "status": "done",
+  "impact": {
+    "features": [
+      "F13",
+      "F16",
+      "F17"
+    ],
+    "verifyFeatures": [],
+    "tasksAdded": [
+      "T-107"
+    ],
+    "tasksReworked": [],
+    "tasksUpdated": [],
+    "tasksVerify": [],
+    "planChanged": false
+  },
+  "createdAt": "2026-12-23",
+  "updatedAt": "2026-12-23",
+  "history": [
+    {
+      "date": "2026-12-23",
+      "by": "ai",
+      "change": "CR-068",
+      "text": "기존 시안 세부 조정 착수"
+    },
+    {
+      "date": "2026-12-23",
+      "by": "ai",
+      "change": "CR-068",
+      "text": "T-107 완료. 기존 팔레트 일치, 320·360·390·430·820px 로컬 화면, 분야 전환 및 오늘의 운세 열람 확인. Node 155개와 모의 빌드 통과. 배포 제외."
+    }
+  ]
+}
