@@ -15,7 +15,8 @@ export const SERVICE_GROUPS = [
         id: "yearly",
         path: "/v1/fortunes/yearly",
         name: "연간 운세",
-        blurb: "사주 기반 AI 해석",
+        featuredYear: 2027,
+        blurb: "새해, 어떤 기회가 찾아올까?",
       },
       {
         id: "lifetime",
@@ -32,8 +33,8 @@ export const SERVICE_GROUPS = [
       {
         id: "studentluck",
         path: "/v1/un/studentluck",
-        name: "학생운세",
-        blurb: "배움과 성장의 계절",
+        name: "오늘의 공부운",
+        blurb: "시험 전, 나만의 집중법은?",
       },
     ],
   },

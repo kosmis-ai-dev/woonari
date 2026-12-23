@@ -176,6 +176,35 @@ test("daily and paid readings save complete results without creating a charge fo
   assert.equal(requests, 0);
 });
 
+test("the featured 2027 card and other saved years keep separate titles, keys and purchases", () => {
+  const { store, storage } = member();
+  const annual = store.purchaseReading("yearly");
+  assert.equal(annual.serviceName, "2027년 운세");
+  assert.equal(annual.targetDate, "2027-01-01");
+  assert.equal(store.purchaseReading("yearly", { targetYear: 2027 }).id, annual.id);
+  const other = store.purchaseReading("yearly", { targetYear: 2028 });
+  assert.equal(other.serviceName, "2028년 운세");
+  assert.notEqual(other.id, annual.id);
+  const study = store.purchaseReading("studentluck");
+  assert.equal(study.serviceName, "오늘의 공부운");
+  assert.equal(study.targetDate, "2026-12-10");
+  const raw = JSON.parse(storage.getItem(JOURNEY_STORAGE_KEY));
+  for (const item of raw.readings) {
+    const previous = item.serviceId === "yearly" ? "연간 운세" : "학생운세";
+    raw.transactions.find((entry) => entry.readingId === item.id).label = previous + " 단품 구매";
+    item.serviceName = previous;
+  }
+  storage.setItem(JOURNEY_STORAGE_KEY, JSON.stringify(raw));
+  const restored = createJourneyStore({ storage, now: () => FIXED_NOW });
+  assert.equal(restored.currentReading("yearly").id, annual.id);
+  for (const item of [annual, other, study]) {
+    assert.deepEqual(restored.getReading(item.id), item);
+    assert.equal(restored.read().transactions.find((entry) => entry.readingId === item.id).label,
+      item.serviceName + " 단품 구매");
+  }
+  assert.equal(restored.read().transactions.length, 3);
+});
+
 test("a purchased result is saved once and remains an immutable birth snapshot after edits", () => {
   const { store, storage, profile } = member();
   const options = { targetDate: "2026-12-10" };

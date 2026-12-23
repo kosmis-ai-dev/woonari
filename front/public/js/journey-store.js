@@ -129,15 +129,20 @@ function mockChartReading(chart, focus) {
     content: [summary, ...sections.map(({topic, text}) => `${topic}\n${text}`)].join("\n\n") };
 }
 
-function updatePastLifeLabels(state) {
-  const title = findService("preluck").name;
+export function journeyServiceTitle(service, year = service.featuredYear) {
+  return service.id === "yearly" && Number.isInteger(year) ? `${year}년 운세` : service.name;
+}
+
+function updateReadingLabels(state) {
   const renamed = new Map();
   for (const reading of state.readings) {
-    if (reading.serviceId !== "preluck" || reading.serviceName === title) continue;
+    if (!["preluck", "yearly", "studentluck"].includes(reading.serviceId)) continue;
+    const title = journeyServiceTitle(findService(reading.serviceId), reading.targetYear ?? null);
+    if (reading.serviceName === title) continue;
     const previous = reading.serviceName;
     reading.serviceName = title;
     if (typeof previous !== "string" || !previous) continue;
-    renamed.set(reading.id, previous);
+    renamed.set(reading.id, {previous, title});
     if (reading.result.result.title === previous) reading.result.result.title = title;
     for (const message of reading.messages) {
       if (message.role === "assistant") {
@@ -147,7 +152,7 @@ function updatePastLifeLabels(state) {
   }
   if (!renamed.size) return state;
   for (const entry of state.transactions) {
-    const previous = renamed.get(entry?.readingId);
+    const { previous, title } = renamed.get(entry?.readingId) ?? {};
     if (!previous) continue;
     const suffix = entry.type === "reading" ? " 단품 구매" : entry.type === "chat" ? " 이어서 상담" : null;
     if (suffix && entry.label === previous + suffix) entry.label = title + suffix;
@@ -189,7 +194,7 @@ function validSavedState(raw) {
     }
     if (new Set(raw.readings.map(({ id }) => id)).size !== raw.readings.length
       || new Set(raw.readings.map(({ key }) => key)).size !== raw.readings.length) return null;
-    return updatePastLifeLabels({ ...emptyState(), ...copy(raw), profiles,
+    return updateReadingLabels({ ...emptyState(), ...copy(raw), profiles,
       requiresProfileSelection: raw.requiresProfileSelection === true,
       requiresBirthRegistration: raw.requiresBirthRegistration === true });
   } catch { return null; }
@@ -256,7 +261,7 @@ export function createJourneyStore({ storage = defaultStorage(), now = Date.now 
     const profile = selectedProfile(state); const service = serviceById(serviceId);
     const annual = serviceOptions(service).annual;
     const today = kstDate(timestamp());
-    const targetYear = annual ? Number(options.targetYear ?? Number(today.slice(0, 4)) + 1) : null;
+    const targetYear = annual ? Number(options.targetYear ?? service.featuredYear) : null;
     const targetDate = annual ? `${targetYear}-01-01` : options.targetDate || today;
     if (annual && (!Number.isInteger(targetYear) || targetYear < 1900 || targetYear > 2050)
       || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate) || Number.isNaN(Date.parse(`${targetDate}T00:00:00Z`))
@@ -377,7 +382,8 @@ export function createJourneyStore({ storage = defaultStorage(), now = Date.now 
       result.result.saju = chartFor(profile.birth);
       if (partner) result.result.partner_saju = chartFor(partner.birth);
       const price = serviceId === "daily" ? 0 : SINGLE_READING_PRICE;
-      return saveReading(state, { serviceId, serviceName: service.name, profile, partner, key, targetDate, targetYear, price, result });
+      return saveReading(state, { serviceId, serviceName: journeyServiceTitle(service, targetYear),
+        profile, partner, key, targetDate, targetYear, price, result });
     },
     listReadings(profileId) {
       const state = load(); requireSession(state);

@@ -1,7 +1,7 @@
 /** CR-050 / T-084: member-first mobile journey with local mock purchases. */
 import { brandMark } from './brand.js';
 import { SERVICES, SERVICE_GROUPS, SELF_SERVICES, findService, serviceOptions } from './services.js';
-import { createJourneyStore, SINGLE_READING_PRICE, ARI_PACKAGES, CHAT_REPLY_COST, CHART_READING_SERVICE, journeyServicePeriod } from './journey-store.js';
+import { createJourneyStore, SINGLE_READING_PRICE, ARI_PACKAGES, CHAT_REPLY_COST, CHART_READING_SERVICE, journeyServicePeriod, journeyServiceTitle } from './journey-store.js';
 import { createJourneyBirthForm } from './journey-birth.js';
 import { renderFortuneResult } from './fortune-result.js';
 import { mockBiorhythmTimeline } from './mock-client.js';
@@ -61,7 +61,11 @@ const RHYTHMS = [
   { key: 'intellectual', label: '지성', days: 33, color: '#6952a5', dash: [2, 3] },
 ];
 const arrow = '<span class="j-forward" aria-hidden="true">' + iconFor('forward') + '</span>';
-const sunrise = `<svg class="j-sunrise" viewBox="0 0 168 124" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round">
+// All eleven illustrations use the same gold ink and a 168 × 124 drawing area.
+const stars = '<path fill="currentColor" stroke="none" d="M31 23Q32 30 38 31Q32 32 31 39Q30 32 24 31Q30 30 31 23ZM137 18L139 23L144 25L139 27L137 32L135 27L130 25L135 23ZM146 58L149 62L146 66L143 62Z"/>';
+const glints = '<path d="M13 99H49M57 99H139M42 106H74M82 106H121M69 113H99" opacity=".68"/>';
+const cardArt = {
+  daily: `
   <path d="M24 78a60 60 0 0 1 120 0" stroke-opacity=".46"/>
   <path d="M36 78a48 48 0 0 1 96 0" stroke-width="11" stroke-dasharray="1 5.28" stroke-linecap="butt" stroke-opacity=".8"/>
   <path d="M47 78a37 37 0 0 1 74 0Z" fill="currentColor" fill-opacity=".12"/>
@@ -69,7 +73,66 @@ const sunrise = `<svg class="j-sunrise" viewBox="0 0 168 124" aria-hidden="true"
   <path d="M18 78H150M33 85H110M118 85H140M51 92H73M81 92H124M67 99H108M78 106H96" stroke-width="1.4"/>
   <path d="M4 65H43M14 59H31M123 54H160M139 48H154" stroke-opacity=".78"/>
   <path d="M84 8Q85 17 92 18Q85 19 84 28Q83 19 76 18Q83 17 84 8ZM38 22Q39 28 44 29Q39 30 38 36Q37 30 32 29Q37 28 38 22ZM137 22L139 26L143 28L139 30L137 34L135 30L131 28L135 26Z" fill="currentColor" stroke="none"/>
-</svg>`;
+  `,
+  yearly: `${stars}
+    <circle cx="84" cy="58" r="47" opacity=".5" stroke-dasharray="1 4"/>
+    <path d="M94 22A30 30 0 1 0 114 65Q78 60 94 22Z" fill="currentColor" fill-opacity=".87"/>
+    <path d="M108 31Q110 40 119 42Q110 44 108 53Q106 44 97 42Q106 40 108 31Z" fill="currentColor"/>
+    <path d="M10 91H99M67 84H31Q23 84 23 78T33 73Q40 57 55 73H72M94 84H144Q153 84 153 78T143 73Q134 64 126 75H115M112 91H157"/>
+    ${glints}`,
+  lifetime: `${stars}
+    <circle cx="106" cy="37" r="15" fill="currentColor" fill-opacity=".85"/>
+    <path d="M12 89L56 40L74 58L88 46L139 90ZM36 63L56 40L74 58L61 53L57 59L51 54Z" fill="currentColor" fill-opacity=".14"/>
+    <path d="M14 90H154L129 61L119 72M22 90L45 69L56 77L79 55L94 71M53 90L95 61L135 90M82 71L95 61L110 72L96 69L91 73Z" stroke-width="1.5"/>
+    <path d="M14 49H36M26 43H40M119 45H145M126 51H156"/>${glints}`,
+  wealth: `${stars}
+    <path d="M36 77V93C36 102 92 102 92 93V77M36 85C36 94 92 94 92 85" fill="currentColor" fill-opacity=".12"/>
+    <ellipse cx="64" cy="77" rx="28" ry="7"/>
+    <circle cx="94" cy="54" r="34" fill="currentColor" fill-opacity=".16" stroke-width="2"/>
+    <circle cx="94" cy="54" r="28"/><circle cx="94" cy="54" r="23" stroke-dasharray="1 4"/>
+    <path d="M83 43H105V65H83Z" fill="currentColor" fill-opacity=".75"/>
+    <path d="M12 98H34M95 98H152M52 106H116M23 61H39M31 53V69M136 75V89M129 82H143"/>`,
+  studentluck: `${stars}
+    <path d="M84 99Q63 86 25 92V45L32 45M84 99Q105 86 143 92V45H136"/>
+    <path d="M84 95Q67 80 32 84V36Q66 31 84 48Q102 31 136 36V84Q101 80 84 95Z" fill="currentColor" fill-opacity=".12" stroke-width="1.7"/>
+    <path d="M84 48V95M42 48Q61 47 74 56M42 57Q61 56 74 65M42 66Q58 65 66 70M94 56Q107 47 126 48M94 65Q107 56 126 57M94 74Q107 65 126 66"/>
+    <path d="M84 8Q86 22 97 24Q86 26 84 39Q82 26 71 24Q82 22 84 8Z" fill="currentColor"/>
+    <path d="M62 18L68 25M106 18L100 25M43 103H70M98 103H125"/>`,
+  meetluck: `${stars}
+    <path d="M84 103C66 89 26 69 26 45C26 13 67 6 84 33C101 6 142 13 142 45C142 69 102 89 84 103Z" stroke-dasharray="2 4"/>
+    <path d="M84 91C62 76 39 62 39 45C39 21 71 20 84 48C97 20 129 21 129 45C129 62 106 76 84 91Z" fill="currentColor" fill-opacity=".17" stroke-width="1.8"/>
+    <path d="M9 82Q45 82 84 59T157 38M84 49L87 56L94 59L87 62L84 69L81 62L74 59L81 56Z" fill="currentColor"/>
+    <path d="M45 103H67M101 103H123M62 111H106"/>`,
+  sweetluck: `${stars}
+    <g stroke-width="1.6" fill="currentColor" fill-opacity=".08">
+      <circle cx="62" cy="65" r="32"/><circle cx="106" cy="65" r="32"/>
+    </g>
+    <circle cx="62" cy="65" r="26"/><circle cx="106" cy="65" r="26"/>
+    <path d="M71 20L78 12H90L97 20L84 36ZM71 20H97M78 12L84 36L90 12" fill="currentColor" fill-opacity=".4"/>
+    <path d="M15 65H41M127 65H153M52 106H116M69 112H99"/>`,
+  love: `${stars}
+    <path d="M33 50L84 13L135 50V102H33Z" fill="currentColor" fill-opacity=".1"/>
+    <path d="M47 59V33H121V59M33 50L84 84L135 50M33 102L71 76M135 102L97 76" stroke-width="1.7"/>
+    <path d="M84 67C79 62 68 57 68 50C68 41 80 40 84 48C88 40 100 41 100 50C100 57 89 62 84 67Z" fill="currentColor"/>
+    <path d="M11 65H25M16 71H25M142 82H158M142 88H151M52 110H116"/>`,
+  ddiluck: `${stars}
+    <circle cx="84" cy="62" r="50"/><circle cx="84" cy="62" r="43" stroke-dasharray="1.5 21.015" stroke-width="8"/>
+    <circle cx="84" cy="62" r="36"/>
+    <path d="M84 26A18 18 0 0 1 84 62A18 18 0 0 0 84 98A36 36 0 0 0 84 26Z" fill="currentColor" fill-opacity=".28"/>
+    <circle cx="84" cy="44" r="5" fill="currentColor"/><circle cx="84" cy="80" r="5"/>
+    <path d="M9 62H33M135 62H159M22 92L27 97L22 102L17 97ZM146 92L151 97L146 102L141 97Z"/>`,
+  ourgrowthluck: `${stars}
+    <path d="M84 95C84 65 63 53 48 45M84 95C84 67 103 47 122 38M84 95V37" stroke-width="2"/>
+    <path d="M84 75Q39 85 36 41Q73 33 84 75ZM87 68Q90 25 132 28Q132 66 87 68ZM84 51Q62 33 84 9Q106 33 84 51Z" fill="currentColor" fill-opacity=".2"/>
+    <path d="M31 97Q84 77 137 97M55 97Q84 88 113 97M14 97H154M43 104H125M67 111H101"/>
+    <path d="M26 63V79M18 71H34M132 72H148M140 64V80"/>`,
+  humanorganizationmanagement: `${stars}
+    <ellipse cx="84" cy="65" rx="67" ry="32" transform="rotate(-24 84 65)" opacity=".52"/>
+    <circle cx="84" cy="62" r="47" stroke-dasharray="1 4"/>
+    <path d="M30 76L61 39L98 53L125 29M30 76L76 93L98 53L137 83L76 93L61 39" stroke-width="1.5"/>
+    <g fill="currentColor"><circle cx="30" cy="76" r="4"/><circle cx="61" cy="39" r="5"/><circle cx="76" cy="93" r="4"/><circle cx="137" cy="83" r="5"/><circle cx="125" cy="29" r="3"/>
+    <path d="M98 37Q100 51 113 53Q100 55 98 69Q96 55 83 53Q96 51 98 37Z"/></g>`,
+};
 const price = money(SINGLE_READING_PRICE);
 
 function biorhythmGraph(result) {
@@ -289,11 +352,11 @@ export function mountJourney({ container, store = createJourneyStore(), initialS
     const owned = !free && ownedFor(service.id);
     const label = free ? '매일 무료' : owned ? '구매한 운세' : group.title;
     const action = free ? '오늘 운세 보기' : owned ? '바로 읽기' : price + '원 · 단품';
-    const symbol = free ? sunrise : '<span class="j-service-icon" aria-hidden="true">' + iconFor(service.id) + '</span>';
-    return '<button class="j-service-card j-service-' + group.id + (free ? ' j-service-featured' : '') +
-      '" data-go="fortune?service=' + service.id + '"><span class="j-service-meta">' + symbol +
-      '<span class="j-service-label">' + label + '</span></span><h3>' + service.name + '</h3><p>' + service.blurb +
-      '</p><span class="j-service-card-bottom">' + action + arrow + '</span></button>';
+    const art = '<svg class="j-card-art" viewBox="0 0 168 124" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">' +
+      cardArt[service.id] + '</svg>';
+    return '<button class="j-service-card" data-service="' + service.id + '" data-go="fortune?' + queryFor(service, {targetYear:service.featuredYear}) +
+      '"><span class="j-service-label">' + label + '</span><h3>' + journeyServiceTitle(service) + '</h3><p>' + service.blurb +
+      '</p>' + art + '<span class="j-service-card-bottom">' + action + arrow + '</span></button>';
   }
   function fortunesScreen(state) {
     const fortuneGroups = SERVICE_GROUPS.filter((item) => item.id !== 'self');
@@ -323,15 +386,15 @@ export function mountJourney({ container, store = createJourneyStore(), initialS
     const addParams = new URLSearchParams(q); addParams.set('from','pair'); addParams.set('service',service.id); addParams.set('base',profile.id);
     const addPartnerRoute = 'birth?' + addParams.toString();
     const topics = TOPICS[service.id] || ['나를 위한 이야기','생활 속 작은 실천','마음에 전하는 한마디'];
-    const currentYear = Number(koreanToday().slice(0,4)) + 1;
-    return frame(state, '<section class="j-locked-hero"><span class="j-product-symbol" aria-hidden="true">' + iconFor(service.id) + '</span><p class="j-eyebrow">' + esc(profile.name) + '를 위한 이야기</p><h1>' + service.name + '</h1><p class="j-subtitle">' + service.blurb + '</p></section><div class="j-product-options">' + (journeyServicePeriod(service.id) === 'birth' ? '<p class="j-muted">선택한 사주를 바탕으로 보는 운세야. 같은 사주라면 다시 구매하지 않아도 돼.</p>' : serviceOptions(service).annual ? '<label>살펴볼 연도<input type="text" inputmode="numeric" maxlength="4" value="' + esc(q.get('year') || currentYear) + '" data-target-year aria-label="살펴볼 연도"></label>' : '<label>살펴볼 날짜<input type="date" value="' + esc(q.get('date') || koreanToday()) + '" data-target-date aria-label="살펴볼 날짜"></label>') + (paired ? '<label>함께 볼 사람<select data-partner aria-label="함께 볼 사람"><option value="">상대 사주 선택</option>' + others.map((person) => '<option value="' + esc(person.id) + '"' + (q.get('partner') === person.id ? ' selected' : '') + '>' + esc(person.name) + '</option>').join('') + '</select></label>' + '<button class="j-text-button" data-go="' + esc(addPartnerRoute) + '">＋ 함께 볼 사주 등록하기</button>' : '') + '</div><section class="j-locked-topics" aria-label="구매 후 볼 수 있는 운세 항목">' + topics.map((topic,i) => '<div><span class="j-topic-number">0' + (i+1) + '</span><h2>' + topic + '</h2><span aria-label="구매 후 공개">🔒</span></div>').join('') + '</section><div class="j-paywall"><div class="j-lock-mark" aria-hidden="true">✦</div><h2>너의 이야기를 열어볼까?</h2><p>이 운세만 한 번 구매하면<br>보관함에서 언제든 다시 읽을 수 있어.</p><button class="j-primary j-wide" data-checkout="' + service.id + '">' + price + '원에 운세 열기 ' + arrow + '</button><small>월 정기결제 없이, 필요한 운세만 단품으로.</small></div>', {back:'fortunes',active:'fortunes',title:'나를 위한 운세'});
+    const year = optionsFrom(q).targetYear ?? service.featuredYear;
+    return frame(state, '<section class="j-locked-hero"><span class="j-product-symbol" aria-hidden="true">' + iconFor(service.id) + '</span><p class="j-eyebrow">' + esc(profile.name) + '의 운세 이야기</p><h1>' + journeyServiceTitle(service, year) + '</h1><p class="j-subtitle">' + service.blurb + '</p></section><div class="j-product-options">' + (journeyServicePeriod(service.id) === 'birth' ? '<p class="j-muted">선택한 사주를 바탕으로 보는 운세야. 같은 사주라면 다시 구매하지 않아도 돼.</p>' : serviceOptions(service).annual ? '<label>살펴볼 연도<input type="text" inputmode="numeric" maxlength="4" value="' + esc(year) + '" data-target-year aria-label="살펴볼 연도"></label>' : '<label>살펴볼 날짜<input type="date" value="' + esc(q.get('date') || koreanToday()) + '" data-target-date aria-label="살펴볼 날짜"></label>') + (paired ? '<label>함께 볼 사람<select data-partner aria-label="함께 볼 사람"><option value="">상대 사주 선택</option>' + others.map((person) => '<option value="' + esc(person.id) + '"' + (q.get('partner') === person.id ? ' selected' : '') + '>' + esc(person.name) + '</option>').join('') + '</select></label>' + '<button class="j-text-button" data-go="' + esc(addPartnerRoute) + '">＋ 함께 볼 사주 등록하기</button>' : '') + '</div><section class="j-locked-topics" aria-label="구매 후 볼 수 있는 운세 항목">' + topics.map((topic,i) => '<div><span class="j-topic-number">0' + (i+1) + '</span><h2>' + topic + '</h2><span aria-label="구매 후 공개">🔒</span></div>').join('') + '</section><div class="j-paywall"><div class="j-lock-mark" aria-hidden="true">✦</div><h2>너의 이야기를 열어볼까?</h2><p>이 운세만 한 번 구매하면<br>보관함에서 언제든 다시 읽을 수 있어.</p><button class="j-primary j-wide" data-checkout="' + service.id + '">' + price + '원에 운세 열기 ' + arrow + '</button><small>월 정기결제 없이, 필요한 운세만 단품으로.</small></div>', {back:'fortunes',active:'fortunes',title:'나를 위한 운세'});
   }
   function checkoutScreen(state, q) {
     const service = findService(q.get('service')) || SERVICES[0];
     const profile = selectedProfile(state);
     const owned = ownedFor(service.id, optionsFrom(q));
     if (owned) return savedScreen(state, owned);
-    return frame(state, '<div class="j-page-heading"><p class="j-eyebrow">너를 위한 작은 선물</p><h1>이 이야기를<br>열어볼 준비가 됐어.</h1></div><div class="j-order-card"><span class="j-order-icon">' + iconFor(service.id) + '</span><div><small>운세 단품</small><h2>' + service.name + '</h2><p>' + esc(profile.name) + ' · ' + esc(journeyServicePeriod(service.id) === 'birth' ? '사주 기준 운세' : q.get('year') || q.get('date') || koreanToday()) + '</p></div><strong>' + price + '원</strong></div><section class="j-panel"><h2>결제 수단</h2><div class="j-payment-methods"><label><input type="radio" name="payment" value="easy"' + (checkoutMethod === 'easy' ? ' checked' : '') + '>간편결제</label><label><input type="radio" name="payment" value="card"' + (checkoutMethod === 'card' ? ' checked' : '') + '>신용·체크카드</label></div></section><dl class="j-payment-total"><div><dt>운세 단품</dt><dd>' + price + '원</dd></div><div><dt>최종 결제 금액</dt><dd>' + price + '<small>원</small></dd></div></dl><ul class="j-purchase-notes"><li>구매한 운세는 보관함에 저장돼요.</li><li>같은 사주·같은 조회 기간의 운세는 다시 결제하지 않아요.</li><li>운아리와 이어지는 상담은 아리머니로 이용해요.</li></ul><p class="j-demo-payment">화면 체험용 결제입니다. 실제 금액은 청구되지 않아요.</p><button class="j-primary j-wide" data-pay-reading="' + service.id + '">' + price + '원 결제하고 열기 ' + arrow + '</button>', {back:serviceUrl(service,q),title:'운세 구매'});
+    return frame(state, '<div class="j-page-heading"><p class="j-eyebrow">너를 위한 작은 선물</p><h1>이 이야기를<br>열어볼 준비가 됐어.</h1></div><div class="j-order-card"><span class="j-order-icon">' + iconFor(service.id) + '</span><div><small>운세 단품</small><h2>' + journeyServiceTitle(service, optionsFrom(q).targetYear) + '</h2><p>' + esc(profile.name) + (serviceOptions(service).annual ? '' : ' · ' + esc(journeyServicePeriod(service.id) === 'birth' ? '사주 기준 운세' : q.get('date') || koreanToday())) + '</p></div><strong>' + price + '원</strong></div><section class="j-panel"><h2>결제 수단</h2><div class="j-payment-methods"><label><input type="radio" name="payment" value="easy"' + (checkoutMethod === 'easy' ? ' checked' : '') + '>간편결제</label><label><input type="radio" name="payment" value="card"' + (checkoutMethod === 'card' ? ' checked' : '') + '>신용·체크카드</label></div></section><dl class="j-payment-total"><div><dt>운세 단품</dt><dd>' + price + '원</dd></div><div><dt>최종 결제 금액</dt><dd>' + price + '<small>원</small></dd></div></dl><ul class="j-purchase-notes"><li>구매한 운세는 보관함에 저장돼요.</li><li>같은 사주·같은 조회 기간의 운세는 다시 결제하지 않아요.</li><li>운아리와 이어지는 상담은 아리머니로 이용해요.</li></ul><p class="j-demo-payment">화면 체험용 결제입니다. 실제 금액은 청구되지 않아요.</p><button class="j-primary j-wide" data-pay-reading="' + service.id + '">' + price + '원 결제하고 열기 ' + arrow + '</button>', {back:serviceUrl(service,q),title:'운세 구매'});
   }
   function savedScreen(state, reading) {
     const chartReading = reading.serviceId === CHART_READING_SERVICE;
@@ -358,7 +421,7 @@ export function mountJourney({ container, store = createJourneyStore(), initialS
   }
   function readingLabel(reading) {
     if (reading.serviceId === CHART_READING_SERVICE) return '개인 사주 풀이';
-    if (reading.targetYear) return reading.targetYear + '년';
+    if (reading.targetYear) return '한 해의 흐름';
     return journeyServicePeriod(reading.serviceId) === 'birth' ? '사주 기준 운세' : reading.targetDate;
   }
   function libraryScreen(state) {
